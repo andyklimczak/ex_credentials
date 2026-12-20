@@ -1,67 +1,98 @@
 # ExCredentials
 
-Store encrypted YAML credentials for any Elixir or Phoenix application. ExCredentials uses the Rails credentials format as its only format. You don't need Rails or Ruby; if you already use Rails, you can reuse its credentials directly.
+Encrypted YAML credentials for Elixir and Phoenix. Create credentials for a new project without Ruby, or use an existing Rails `credentials.yml.enc` and its key without conversion. Rails and Elixir can edit the same file in either direction. There is only one encrypted format: Rails credentials.
 
-**Status: in development and not published.** See the [implementation checklist](IMPLEMENTATION.md) for verification and remaining release checks.
+**Status:** 0.1.0 release candidate for owner review; not published on Hex. See the [verification checklist](https://github.com/andyklimczak/ex_credentials/blob/master/IMPLEMENTATION.md).
 
-## Read credentials at runtime
+## Install
 
-1. Run `mix credentials.init` in a new project, or copy your existing Rails `config/credentials.yml.enc` to the same path without re-encrypting it.
-2. Provide its matching `config/master.key` locally or set `EX_CREDENTIALS_MASTER_KEY`. `RAILS_MASTER_KEY` is an equivalent source for existing Rails setups. If both variables are nonblank they must match; otherwise loading fails without revealing either value. Environment variables take precedence over the key file. Keep keys out of Git and release artifacts. Use separate keys for development and production.
-3. Read configuration at runtime:
+For candidate testing, add the Git dependency to `mix.exs` (pin `:ref` for a reproducible build):
+
+```elixir
+defp deps do
+  [{:ex_credentials, git: "https://github.com/andyklimczak/ex_credentials.git", branch: "master"}]
+end
+```
+
+Run `mix deps.get`. After a 0.1.0 publication, use `{:ex_credentials, "~> 0.1.0"}` instead. Phoenix and Ruby are not dependencies.
+
+## Create or migrate credentials
+
+- **New Elixir project:** Run `mix credentials.init`, then `EDITOR="code --wait" mix credentials.edit`. This starts with an empty YAML mapping and creates `config/master.key` only if no key is available. If the file already exists, `init` refuses to overwrite it.
+- **Existing Rails project:** Copy `config/credentials.yml.enc` as-is and provide its matching key separately. For an environment-specific file, copy it to `config/credentials/<environment>.yml.enc` and select the environment in runtime settings or with `-e` in Mix. Do not run `init` or re-encrypt as part of migration.
+
+Set `EX_CREDENTIALS_MASTER_KEY` using your deployment's secret injection; `RAILS_MASTER_KEY` is an equivalent source, including for existing Rails deployments. If both are nonblank they must match exactly. Blank variables are ignored. A nonblank variable takes precedence over any key file, even when incorrect. The key must be 32 hexadecimal characters, with no surrounding whitespace in an environment variable. A key file may have a trailing newline.
+
+Never commit or ship a master key in a release image. Add `config/master.key` and `config/credentials/*.key` (plus any custom key locations) to your `.gitignore`. Use different keys for different environments.
+
+## Read at runtime
+
+```elixir
+ExCredentials.fetch!([:mail, :token])       # value, or a redacted exception
+ExCredentials.fetch([:mail, "token"])      # {:ok, value}, :error, or {:error, reason}
+ExCredentials.get(["mail", "enabled"], true) # preserves false and nil
+```
+
+A path can be one string/atom or a nonempty list of string/atom keys. Only an absent path returns `:error` or the default; file, key, authentication and YAML errors are not treated as missing values. Each call reads the current file. `ExCredentials.load/1` reads once and returns a snapshot with string keys. `ExCredentials.read/1` returns the authenticated bytes without parsing; handle them as plaintext secrets.
+
+```elixir
+# config/config.exs — optional path settings, available during runtime config
+import Config
+config :ex_credentials, :credentials, environment: :production
+```
+
+Without an environment, default paths are `config/credentials.yml.enc` and `config/master.key`. With `:environment`, `config/credentials/<environment>.yml.enc` and `config/credentials/<environment>.key` each take precedence over the shared default independently. An invalid, unreadable or dangling environment-specific file is an error, not a reason to try the shared file. Use `:content_path` or `:key_path` to select an exact path. Relative paths use the process working directory, or the configured `:root`. Mix does not select an environment for you. Options to `load/1` and `read/1` override the application settings.
+
+For a plain Elixir app:
 
 ```elixir
 # config/runtime.exs
 import Config
-
-config :my_app, MyAppWeb.Endpoint,
-  secret_key_base: ExCredentials.fetch!(:secret_key_base)
-
 config :my_app, :mail_token, ExCredentials.fetch!([:mail, :token])
 ```
 
+For a Phoenix app, add your endpoint configuration in the same file:
+
 ```elixir
-ExCredentials.fetch([:mail, :token])        # {:ok, value}, :error (missing), or {:error, reason}
-ExCredentials.get(["mail", "enabled"], true) # preserves false if configured
+config :my_app, MyAppWeb.Endpoint,
+  secret_key_base: ExCredentials.fetch!(:secret_key_base)
 ```
 
-Phoenix is optional. Each call reads the current file; `ExCredentials.load/1` returns a snapshot with string keys. Values assigned into application configuration remain fixed until that configuration is reloaded.
-
-For lookups in `config/runtime.exs`, set path options in `config/config.exs`, or pass them directly to `load/1` in the runtime file. A `config` declaration in `runtime.exs` is not applied until that file finishes evaluating. Relative paths are based on `:root` (the working directory by default), not the Mix environment. With `:environment` selected, `config/credentials/<environment>.yml.enc` and the matching `.key` each take precedence over their shared defaults when present. An invalid file, invalid key or dangling symlink does not trigger fallback. Override either choice explicitly with `:content_path` or `:key_path`.
+Put path settings used by these lookups in `config/config.exs`, not earlier in the same `runtime.exs`: `config` declarations in a file are applied after the file finishes evaluation. If paths are only known at boot, call `ExCredentials.load/1` with explicit options inside `runtime.exs`. Values assigned to application configuration are not updated automatically on edit; restart the application or explicitly reload the credentials as appropriate.
 
 ## Mix commands
 
 ```sh
-mix credentials.init                   # new projects only
-EDITOR="code --wait" mix credentials.edit
-mix credentials.edit --environment development
-mix credentials.validate               # check without printing values
-mix credentials.show                   # intentionally prints plaintext
+mix credentials.init -e development
+VISUAL="code --wait" mix credentials.edit --environment development
+mix credentials.validate -e development
+mix credentials.show -e development
 ```
 
-Do not run `show` in CI, shared terminals, session recordings or bug reports. `edit` requires an existing file and a blocking editor. An unsuccessful editor or invalid YAML leaves the encrypted original unchanged; a no-op leaves the ciphertext untouched. Comments, formatting and line endings are preserved as saved by the editor. The `--root`, `--content-path` and `--key-path` options work with all four commands. With `--environment` (or `-e`), `init` and `edit` target the environment-specific paths; `show` and `validate` use the same fallback rules as runtime reads.
+All four commands accept `--environment` (`-e`), `--root`, `--content-path` and `--key-path`. With an environment selected, `init` and `edit` target the environment-specific paths directly; `show` and `validate` perform the same fallback as runtime. `edit` requires an existing file; use `init` first if needed. `VISUAL` takes precedence over `EDITOR`. Use an editor that waits until the file is saved and closed. For paths with spaces, quote individual arguments in the editor command. Shell expansion is not performed.
 
-## Development
+`validate` reports status, not values. **`show` writes plaintext**, even if redirected; never run it on application credentials in CI, recorded sessions, shared terminals, or bug reports. Editing preserves the bytes saved by your editor, including comments and final newlines. An unchanged edit does not touch the original ciphertext. Nonzero editor exits and invalid YAML are not saved. CLI editing is supported on POSIX systems with a shell and a filesystem that supports hard links and atomic same-filesystem rename.
 
-Run the Elixir checks from the repository root:
+## Deploy an Elixir release
 
-```sh
-mix format --check-formatted
-MIX_ENV=test mix compile --warnings-as-errors
-mix test --warnings-as-errors
-```
+Build with `MIX_ENV=prod mix release` without credentials or keys. At runtime, mount or deploy the encrypted file under the release process's working directory (e.g. `/srv/my_app/config/credentials/production.yml.enc` when the working directory is `/srv/my_app`), or specify a `:root`/`:content_path`. Inject the key separately via `EX_CREDENTIALS_MASTER_KEY` or mount a restricted key file outside the release. The release can read credentials during `config/runtime.exs` before your app starts. Neither Ruby nor Mix is needed to run it.
 
-Ruby is used only as an independent compatibility reference. To exercise the disposable ActiveSupport fixture:
+Do not embed secrets in `config/config.exs`, BEAM files, images, command arguments or logs. Restrict access to the VM process, environment, runtime configuration and crash dumps. For details, see [Security](SECURITY.md).
 
-```sh
-export BUNDLE_GEMFILE="$PWD/test/interop/Gemfile"
-export BUNDLE_PATH="$PWD/vendor/bundle"
-bundle install
-bundle exec ruby test/interop/rails_fixture.rb
-```
+## Supported data and troubleshooting
 
-The fixture generates a fresh key in a temporary directory and cleans up after itself. This smoke test checks Rails against itself, **not** Elixir compatibility. Never submit an application's credential files, keys or decrypted output as examples or fixtures.
+- Use one UTF-8 YAML mapping with unique string keys, including nested maps and lists. Booleans, null, finite decimal floats and integers are supported. Quote ambiguous literal strings (e.g. `"false"`, `"0012"`, or `"2026-01-30"`). The Rails encrypted format is compatible, but parsing is limited to this YAML subset. Explicit tags other than `!!str`, aliases/anchors/merge keys, timestamp/date objects, non-finite or sexagesimal numbers, duplicate keys and additional documents are rejected by `load`/`validate`. Limits: 4 MiB of unencrypted YAML and 64 levels of collections.
+- **Missing file/key:** Check the working directory, `--environment`, key file mount and the two key variables. An environment file and its key are selected independently on reads.
+- **Conflicting variables:** Unset one variable or supply the same key in both. An invalid environment key does not fall back to the key file.
+- **Authentication failure:** Verify that the selected file belongs to the selected key and has not been corrupted. Do not run `init` to repair an existing file; restore a matching backup.
+- **Editor canceled or failed:** The encrypted original is unchanged. If you were editing an environment-specific file that does not yet exist, initialize it explicitly instead of editing the shared file by mistake.
+
+## Compatibility and development
+
+The [CI matrix](https://github.com/andyklimczak/ex_credentials/blob/master/.github/workflows/ci.yml) tests Elixir 1.19/1.20 with compatible OTP 27–29 pairs and ActiveSupport 7.0, 7.1, 7.2, 8.0 and 8.1. The full Rails CLI is tested on 8.1; the other series use ActiveSupport's encrypted configuration as the separate Ruby oracle. This is a credentials-format claim, not a claim that older Rails series are still maintained. Versions outside the tested matrix are not verified.
+
+With Elixir, Hex, rebar3, Ruby and Bundler installed, run `bash scripts/verify` for formatting, strict compile, tests, both directions of interoperability, release boot, documentation and a local package inspection. The Ruby reference reports its exact versions. All verification uses disposable generated data; never substitute application credentials. See [Contributing](CONTRIBUTING.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/andyklimczak/ex_credentials/blob/master/LICENSE)

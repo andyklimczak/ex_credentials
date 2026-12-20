@@ -6,11 +6,21 @@ defmodule ExCredentials.MixProject do
   def project do
     [
       app: :ex_credentials,
-      version: "0.1.0-dev",
+      version: "0.1.0",
       elixir: "~> 1.19",
-      deps: [{:yamerl, "~> 0.10"}],
-      description: "Read and edit Rails encrypted credentials in Elixir and Phoenix.",
-      package: [licenses: ["MIT"], links: %{"GitHub" => @source_url}],
+      deps: [{:yamerl, "~> 0.10.0"}, {:ex_doc, "~> 0.40.5", only: :dev, runtime: false}],
+      description:
+        "Encrypted YAML credentials for Elixir with bidirectional Rails compatibility.",
+      package: [
+        files: ~w(lib mix.exs README.md LICENSE CHANGELOG.md CONTRIBUTING.md SECURITY.md),
+        licenses: ["MIT"],
+        links: %{"GitHub" => @source_url}
+      ],
+      docs: [
+        main: "readme",
+        extras: ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md"],
+        source_ref: "master"
+      ],
       source_url: @source_url
     ]
   end

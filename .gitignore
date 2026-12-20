@@ -30,6 +30,8 @@
 *.pem
 *.enc
 *.enc.tmp
+*.enc.lock/
+.ex-credentials-*/
 credentials.yml*
 credentials.yaml*
 **/config/credentials/

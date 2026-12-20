@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Complete local gate. CI repeats the interoperability checks across versions.
+set -euo pipefail
+unset EX_CREDENTIALS_MASTER_KEY RAILS_MASTER_KEY
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+export BUNDLE_GEMFILE="$PWD/test/interop/Gemfile"
+export BUNDLE_PATH="${BUNDLE_PATH:-$PWD/vendor/bundle}"
+export TEST_RAILS_CLI=1
+export ACTIVE_SUPPORT_VERSION="${ACTIVE_SUPPORT_VERSION:-~> 8.1.0}"
+
+elixir --version
+ruby --version
+mix deps.get
+mix format --check-formatted
+MIX_ENV=test mix compile --warnings-as-errors
+mix test --warnings-as-errors
+bundle check || bundle install
+bundle exec ruby test/interop/rails_fixture.rb
+bundle exec ruby test/interop/round_trip.rb
+bundle exec ruby test/interop/cli_cases.rb
+bundle exec ruby test/interop/rails_cli.rb
+bash test/release/smoke.sh
+mix docs --warnings-as-errors --output "$work/doc"
+bash test/package/check.sh

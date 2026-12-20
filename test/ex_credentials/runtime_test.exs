@@ -148,6 +148,19 @@ defmodule ExCredentials.RuntimeTest do
     assert ExCredentials.fetch!(:region) == "common"
   end
 
+  test "malformed nested lookups are rejected before accessing credentials", ctx do
+    value = "synthetic-#{unique()}"
+    File.write!(ctx.encrypted_path, RailsFormat.encrypt("prefix: {secret: #{value}}", ctx.key))
+    invalid = [:prefix | "improper tail"]
+    assert ExCredentials.fetch(invalid) == {:error, :invalid_lookup_path}
+    assert ExCredentials.fetch([:prefix, %{}]) == {:error, :invalid_lookup_path}
+
+    error = assert_raise Error, fn -> ExCredentials.fetch!(invalid) end
+    formatted = Exception.format(:error, error, [])
+    leaked? = String.contains?(formatted, [value, "improper tail"])
+    refute leaked?, "invalid paths must not expose path content or credentials"
+  end
+
   test "malformed credentials and absent paths never appear in error text", ctx do
     marker = "synthetic-#{unique()}"
     File.write!(ctx.encrypted_path, RailsFormat.encrypt("#{marker}: [broken", ctx.key))

@@ -15,7 +15,9 @@ defmodule ExCredentials do
 
   alias ExCredentials.{Error, Lookup, RailsFormat, Source, YAML}
 
-  @type path :: Lookup.key() | [Lookup.key(), ...]
+  @typedoc "A string or atom naming one key. File keys always remain strings."
+  @type key :: String.t() | atom()
+  @type path :: key() | [key(), ...]
   @type option ::
           {:root, String.t()}
           | {:environment, String.t() | atom()}
@@ -52,10 +54,10 @@ defmodule ExCredentials do
     end
   end
 
-  @doc "Returns `{:ok, value}`, `:error` for a missing path, or `{:error, reason}` if loading fails."
+  @doc "Returns `{:ok, value}`, `:error` for a missing path, or `{:error, reason}` for an invalid path or failed load."
   @spec fetch(path()) :: {:ok, term()} | :error | failure()
   def fetch(path) do
-    with {:ok, data} <- load(), do: Lookup.fetch(data, path)
+    with :ok <- Lookup.validate(path), {:ok, data} <- load(), do: Lookup.fetch(data, path)
   end
 
   @doc "Returns the value, or raises a redacted `ExCredentials.Error`."

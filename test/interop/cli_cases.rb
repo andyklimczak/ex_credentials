@@ -14,6 +14,17 @@ Dir.mktmpdir("ex-credentials-cli-") do |dir|
   shared_content = File.join(dir, "config/credentials.yml.enc")
   shared_key = File.join(dir, "config/master.key")
 
+  # Different path strings can name the same absent destination through
+  # a parent symlink. Never leave raw key bytes at that ciphertext path.
+  actual = File.join(dir, "actual")
+  linked = File.join(dir, "linked")
+  FileUtils.mkdir(actual, mode: 0o700)
+  File.symlink(actual, linked)
+  alias_content = File.join(actual, "shared.enc")
+  alias_key = File.join(linked, "shared.enc")
+  mix_credentials("init", dir, "--content-path", alias_content, "--key-path", alias_key, env: child_env, failure: "distinct destinations")
+  abort "Aliased destinations were populated" unless Dir.empty?(actual)
+
   mix_credentials("init", dir, env: child_env)
   abort "Mix generated key permissions are unsafe" unless File.stat(shared_key).mode & 0o777 == 0o600
   abort "Mix initialized credentials unreadable in Rails" unless reference(shared_content, shared_key).config.empty?
@@ -44,6 +55,13 @@ Dir.mktmpdir("ex-credentials-cli-") do |dir|
   abort "Unexpected key file" if File.exist?(absent_key)
   File.write(absent_key, hex, perm: 0o600)
   abort "Env-only init unreadable in Rails" unless reference(env_content, absent_key).config.empty?
+  File.unlink(absent_key)
+  File.binwrite(input, RailsFixture::YAML_TEXT.b)
+  mix_credentials("edit", dir, "--content-path", env_content, "--key-path", absent_key,
+    env: env_only.merge("RAILS_MASTER_KEY" => hex, "EDITOR" => editor(dir, "write", input)), redact: [hex])
+  abort "Edit unexpectedly wrote a key file" if File.exist?(absent_key)
+  File.write(absent_key, hex, perm: 0o600)
+  abort "Env-only edit unreadable in Rails" unless reference(env_content, absent_key).read.b == RailsFixture::YAML_TEXT.b
 
   # Start again with a genuinely Rails-authored document, then edit from Mix.
   reference(shared_content, shared_key).write(RailsFixture::YAML_TEXT)
@@ -96,6 +114,36 @@ Dir.mktmpdir("ex-credentials-cli-") do |dir|
   end
   abort "Concurrent Rails write lost" unless reference(shared_content, shared_key).read == "concurrent: rails\n"
   abort "Editor temp files leaked" unless Dir.glob(File.join(temp, "ex-credentials-*")).empty?
+
+  # A killed VM cannot run its cleanup handlers. Check that the original stays
+  # intact, leftovers are private, and the documented manual recovery works.
+  File.unlink(ready)
+  File.unlink(release_editor)
+  before_kill = File.binread(shared_content)
+  Open3.popen3(Harness::ENVIRONMENT.merge(blocked_env), "mix", "credentials.edit", "--root", dir,
+    chdir: Harness::ROOT, pgroup: true) do |stdin, _stdout, _stderr, waiter|
+    stdin.close
+    begin
+      Timeout.timeout(30) { sleep 0.05 until File.exist?(ready) }
+    ensure
+      Process.kill("KILL", -waiter.pid) if waiter.alive?
+    end
+    abort "Mix edit was not interrupted" unless waiter.value.signaled?
+  end
+  # A system that puts editor children in their own session may leave the
+  # editor running even after the VM is killed. Let it finish without a save.
+  File.write(release_editor, "continue")
+  abort "Interrupted edit changed ciphertext" unless File.binread(shared_content) == before_kill
+  leftovers = Dir.glob(File.join(temp, "ex-credentials-*"))
+  abort "Interrupted editor did not leave a recoverable private file" unless leftovers.one?
+  private_dir = leftovers.first
+  abort "Interrupted editor directory permissions changed" unless File.stat(private_dir).mode & 0o777 == 0o700
+  abort "Interrupted editor file permissions changed" unless File.stat(File.join(private_dir, "credentials.yml")).mode & 0o777 == 0o600
+  mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "nothing")), failure: "another credentials operation")
+  FileUtils.remove_entry_secure(private_dir)
+  Dir.rmdir(shared_content + ".lock")
+  mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "nothing")))
+
   residue = Dir.glob(File.join(dir, "**", "{.ex-credentials-*,*.enc.lock}"), File::FNM_DOTMATCH)
   abort "Staging files or lock leaked" unless residue.empty?
 end

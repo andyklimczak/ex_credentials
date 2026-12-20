@@ -45,7 +45,8 @@ defmodule ExCredentials.Writer do
     key = :crypto.strong_rand_bytes(16)
     key_text = Base.encode16(key, case: :lower) <> "\n"
 
-    with :ok <- Storage.ensure_parent(key_path) do
+    with :ok <- Storage.ensure_parent(key_path),
+         :ok <- Storage.assert_distinct_entries(content_path, key_path) do
       Storage.stage(content_path, RailsFormat.encrypt(@initial, key), fn staged_content ->
         Storage.stage(key_path, key_text, fn staged_key ->
           # Publish the key first. If the second publish fails or the process

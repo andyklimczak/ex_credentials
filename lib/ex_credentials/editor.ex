@@ -36,7 +36,8 @@ defmodule ExCredentials.Editor do
   defp run(executable, args, path) do
     case System.cmd(
            "/bin/sh",
-           ["-c", @launch, "ex-credentials-editor", executable | args] ++ [path]
+           ["-c", @launch, "ex-credentials-editor", executable | args] ++ [path],
+           env: [{"EX_CREDENTIALS_MASTER_KEY", nil}, {"RAILS_MASTER_KEY", nil}]
          ) do
       {_, 0} -> :ok
       _ -> {:error, :editor_failed}

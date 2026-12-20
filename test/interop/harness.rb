@@ -57,6 +57,7 @@ module Harness
     File.write(script, <<~'RUBY')
       action, option, *args, path = ARGV
       exit 9 unless option == "wait for exit"
+      exit 14 if ENV.key?("EX_CREDENTIALS_MASTER_KEY") || ENV.key?("RAILS_MASTER_KEY")
       exit 10 unless File.stat(path).mode & 0o777 == 0o600
       exit 11 unless ENV["RAILS_CLI_EDITOR"] || File.stat(File.dirname(path)).mode & 0o777 == 0o700
       case action

@@ -8,11 +8,12 @@ defmodule ExCredentials.Storage do
 
     case File.mkdir(lock) do
       :ok ->
-        try do
-          fun.()
-        after
-          File.rmdir(lock)
-        end
+        with_cleanup(fun, fn ->
+          case File.rmdir(lock) do
+            :ok -> :ok
+            {:error, _} -> throw({__MODULE__, :lock_cleanup_failed})
+          end
+        end)
 
       {:error, :eexist} ->
         {:error, :locked}
@@ -23,6 +24,25 @@ defmodule ExCredentials.Storage do
   end
 
   def ensure_parent(path), do: write_result(File.mkdir_p(Path.dirname(path)))
+
+  def assert_distinct_entries(first, second) do
+    with {:ok, a} <- entry_identity(first), {:ok, b} <- entry_identity(second) do
+      if a == b, do: {:error, :overlapping_paths}, else: :ok
+    end
+  end
+
+  defp entry_identity(path) do
+    case File.stat(Path.dirname(path)) do
+      {:ok, %{type: :directory, major_device: major, minor_device: minor, inode: inode}} ->
+        # Compare parent identity to detect symlinks or alternate paths to the
+        # same directory. Conservatively reject case and normalization aliases.
+        name = path |> Path.basename() |> String.normalize(:nfd) |> :string.casefold()
+        {:ok, {major, minor, inode, name}}
+
+      _ ->
+        {:error, :write_failed}
+    end
+  end
 
   def assert_missing(path) do
     case File.lstat(path) do
@@ -78,24 +98,35 @@ defmodule ExCredentials.Storage do
 
     case File.mkdir(dir) do
       :ok ->
-        try do
-          case File.chmod(dir, 0o700) do
-            :ok -> fun.(dir)
-            {:error, _} -> {:error, reason}
+        with_cleanup(
+          fn ->
+            case File.chmod(dir, 0o700) do
+              :ok -> fun.(dir)
+              {:error, _} -> {:error, reason}
+            end
+          end,
+          fn ->
+            case File.rm_rf(dir) do
+              {:ok, _} -> :ok
+              {:error, _, _} -> throw({__MODULE__, :cleanup_failed})
+            end
           end
-        after
-          # If cleanup fails, do not report the operation as successful.
-          case File.rm_rf(dir) do
-            {:ok, _} -> :ok
-            {:error, _, _} -> throw({__MODULE__, :cleanup_failed})
-          end
-        end
+        )
 
       {:error, _} ->
         {:error, reason}
     end
+  end
+
+  defp with_cleanup(fun, cleanup) do
+    try do
+      fun.()
+    after
+      cleanup.()
+    end
   catch
-    :throw, {__MODULE__, :cleanup_failed} -> {:error, :cleanup_failed}
+    :throw, {__MODULE__, reason} when reason in [:cleanup_failed, :lock_cleanup_failed] ->
+      {:error, reason}
   end
 
   def private_write(path, bytes) do

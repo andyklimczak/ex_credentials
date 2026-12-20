@@ -5,13 +5,21 @@ on: [push, pull_request]
 permissions:
   contents: read
 
+env:
+  ERL_FLAGS: '+S 4:4'
+
 jobs:
   elixir:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         include:
           - elixir: '1.19'
+            otp: '27'
+          - elixir: '1.19'
+            otp: '28'
+          - elixir: '1.20'
             otp: '28'
           - elixir: '1.20'
             otp: '29'
@@ -28,17 +36,60 @@ jobs:
       - run: mix format --check-formatted
       - run: MIX_ENV=test mix compile --warnings-as-errors
       - run: mix test --warnings-as-errors
+      - run: bash test/release/smoke.sh
+      - if: matrix.elixir == '1.20' && matrix.otp == '29'
+        run: |
+          mix docs --warnings-as-errors
+          bash test/package/check.sh
 
-  rails-fixture:
+  rails:
+    name: Rails reference ${{ matrix.rails }} / Ruby ${{ matrix.ruby }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rails: '8.1'
+            requirement: '~> 8.1.0'
+            ruby: '3.4'
+            cli: '1'
+          - rails: '8.0'
+            requirement: '~> 8.0.0'
+            ruby: '3.3'
+            cli: '0'
+          - rails: '7.2'
+            requirement: '~> 7.2.0'
+            ruby: '3.3'
+            cli: '0'
+          - rails: '7.1'
+            requirement: '~> 7.1.0'
+            ruby: '3.2'
+            cli: '0'
+          - rails: '7.0'
+            requirement: '~> 7.0.8'
+            ruby: '3.2'
+            cli: '0'
     env:
       BUNDLE_GEMFILE: test/interop/Gemfile
+      ACTIVE_SUPPORT_VERSION: ${{ matrix.requirement }}
+      TEST_RAILS_CLI: ${{ matrix.cli }}
+      MIX_ENV: test
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: erlef/setup-beam@v1
+        with:
+          elixir-version: '1.20'
+          otp-version: '29'
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '3.4'
-      - run: bundle install
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - run: mix local.hex --force && mix local.rebar --force
+      - run: mix deps.get && mix compile --warnings-as-errors
       - run: bundle exec ruby test/interop/rails_fixture.rb
+      - run: bundle exec ruby test/interop/round_trip.rb
+      - run: bundle exec ruby test/interop/cli_cases.rb
+      - if: matrix.cli == '1'
+        run: bundle exec ruby test/interop/rails_cli.rb

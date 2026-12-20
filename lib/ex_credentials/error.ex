@@ -10,6 +10,10 @@ defmodule ExCredentials.Error do
 
   @impl true
   def message(%__MODULE__{reason: :missing_credential}), do: "credential path was not found"
+
+  def message(%__MODULE__{reason: :invalid_lookup_path}),
+    do: "credential path must be a string, atom or nonempty list of keys"
+
   def message(%__MODULE__{reason: :missing_file}), do: "encrypted credentials file was not found"
 
   def message(%__MODULE__{reason: :file_unreadable}),
@@ -50,6 +54,9 @@ defmodule ExCredentials.Error do
   def message(%__MODULE__{reason: :already_exists}),
     do: "credentials or key file already exists; no file was overwritten"
 
+  def message(%__MODULE__{reason: :overlapping_paths}),
+    do: "encrypted credentials and the master key must have distinct destinations"
+
   def message(%__MODULE__{reason: :locked}),
     do: "another credentials operation holds the file lock"
 
@@ -81,6 +88,9 @@ defmodule ExCredentials.Error do
   def message(%__MODULE__{reason: :cleanup_failed}),
     do:
       "could not clean up a private working directory; check the operation and remove temporary files safely"
+
+  def message(%__MODULE__{reason: :lock_cleanup_failed}),
+    do: "could not remove the credentials lock; the operation may have saved changes"
 
   def message(%__MODULE__{reason: :startup_failed}),
     do: "could not start ExCredentials dependencies"

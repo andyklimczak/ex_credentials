@@ -32,6 +32,15 @@ defmodule ExCredentials.StorageTest do
     assert File.ls!(ctx.root) == ["target.enc"]
   end
 
+  test "lock cleanup failure is reported without deleting an unexpected entry", ctx do
+    marker = Path.join(ctx.target <> ".lock", "synthetic")
+
+    assert Storage.with_lock(ctx.target, fn -> File.touch!(marker) end) ==
+             {:error, :lock_cleanup_failed}
+
+    assert File.exists?(marker)
+  end
+
   test "a destination created during staging is never overwritten", ctx do
     different = :crypto.strong_rand_bytes(80)
 
