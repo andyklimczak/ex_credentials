@@ -14,5 +14,6 @@ These are the saved reports from fresh read-only reviewers. They concern synthet
 | [08 — libyaml boundary](08-libyaml-boundary.md) | Confirmed native cleanup, safe event construction and the paired Ruby/Elixir syntax regressions. Fixed spaced build paths and added a real release built there; documented OTP headers and that macOS is not yet verified. A compiled-project `show` is byte-exact; cold-start compiler output occurs before Mix invokes the task and is documented. |
 | [09 — Native follow-up](09-native-follow-up.md) | Verified closure of the spaced-path finding, matching build prerequisites, and bounded, redacted native event parsing. |
 | [10 — Unicode scalars](10-unicode-scalars.md) | Confirmed whole-keyword Unicode case folding in both directions, with quoted and nonmatching controls. Addressed the short folded-keyword finding by rejecting ambiguous multiline forms. Paired Ruby/Elixir and Mix preservation checks pass with Psych 5.1.2 and 5.3.1. |
+| [11 — Folded plain scalars](11-folded-plain-scalars.md) | Verified that valid folded text is preserved, only Psych boolean/null spellings are refused, and rejected Mix edits leave Rails-readable ciphertext unchanged. Paired regressions passed with Psych 5.1.2 and 5.3.1. |
 
 The code and reproducible proof are in [IMPLEMENTATION.md](../../IMPLEMENTATION.md). No report represents publication approval.

@@ -82,6 +82,10 @@ Dir.mktmpdir("ex-credentials-cli-") do |dir|
   flags = read_by_rails.config.fetch(:unicode_keywords)
   abort "A Mix save changed Rails Unicode booleans" unless flags.values_at(:long_s_false, :ligature_off, :long_s_yes) == [false, false, true]
   abort "A Mix save changed quoted keywords" unless flags.values_at(:quoted_long_s, :quoted_ligature) == ["falſe", "oﬀ"]
+  abort "A Mix save changed folded strings" unless read_by_rails.config.fetch(:folded_strings) == {
+    keyword_first: "on\nx", keyword_last: "x\non", blank_line: "on\n\nn",
+    unicode: "yeſ\nx", symbol_like: ":label\ncontinuation"
+  }
   check(shared_content, shared_key, "unicode_edit", changed)
   shown = mix_credentials("show", dir, env: child_env)
   abort "Mix show changed plaintext bytes or mixed in build output" unless shown == changed
@@ -105,9 +109,12 @@ Dir.mktmpdir("ex-credentials-cli-") do |dir|
     File.binwrite(input, "#{marker}: #{scalar}\n")
     mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "write", input)), failure: "unsupported YAML", redact: [marker])
   end
-  File.binwrite(input, "#{marker}: yeſ\n\n  n\n")
-  mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "write", input)), failure: "unsupported YAML", redact: [marker])
-  abort "Malformed or ambiguous scalar replaced Rails-readable ciphertext" unless File.binread(shared_content) == saved
+  abort "Malformed scalar replaced Rails-readable ciphertext" unless File.binread(shared_content) == saved
+  ["yeſ\n\n  n", "on\n\n  n"].each do |folded|
+    File.binwrite(input, "#{marker}: #{folded}\n")
+    mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "write", input)), failure: "unsupported YAML", redact: [marker])
+    abort "Ambiguous folded scalar replaced Rails-readable ciphertext" unless File.binread(shared_content) == saved
+  end
   abort "Rails cannot reopen credentials after a rejected edit" unless reference(shared_content, shared_key).config[:region] == "local"
   File.binwrite(input, changed)
   %w[cancel signal].each do |action|

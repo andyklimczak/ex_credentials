@@ -37,6 +37,23 @@ module RailsFixture
       quoted_ligature: "oﬀ"
       unrelated_ligature: oﬃ
       fullwidth: ｏｆｆ
+    folded_strings:
+      keyword_first: on
+
+        x
+      keyword_last: x
+
+        on
+      blank_line: on
+
+
+        n
+      unicode: yeſ
+
+        x
+      symbol_like: :label
+
+        continuation
     quoted: 'false'
     scalars:
       number: 1,000
@@ -94,6 +111,10 @@ if $PROGRAM_NAME == __FILE__
     abort "Rails Unicode keyword resolution mismatch" unless config.dig(:unicode_keywords) == {
       long_s_false: false, ligature_off: false, long_s_yes: true,
       quoted_long_s: "falſe", quoted_ligature: "oﬀ", unrelated_ligature: "oﬃ", fullwidth: "ｏｆｆ"
+    }
+    abort "Rails folded string resolution mismatch" unless config.dig(:folded_strings) == {
+      keyword_first: "on\nx", keyword_last: "x\non", blank_line: "on\n\nn",
+      unicode: "yeſ\nx", symbol_like: ":label\ncontinuation"
     }
     abort "Rails scalar resolution mismatch" unless config.dig(:scalars) == {
       number: 1_000, plus: "+", decimal: -0.125, ratio: 100.0,

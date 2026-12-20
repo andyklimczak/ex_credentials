@@ -55,8 +55,8 @@ end
 
 # Psych's line-oriented regexes can resolve a short folded plain scalar to a
 # keyword even when it has other text. Refuse those ambiguous forms.
-{"yeſ" => true, "on" => true, "oﬀ" => false}.each do |keyword, expected|
-  RailsFixture.with_credentials("token: #{keyword}\n\n  n\n") do |config, path, key_path|
+{"yeſ\n\n  n" => true, "on\n\n  n" => true, "oﬀ\n\n  n" => false, "n\n\n  oﬀ" => false, "y\n\n  no" => false}.each do |scalar, expected|
+  RailsFixture.with_credentials("token: #{scalar}\n") do |config, path, key_path|
     abort "Unexpected Psych folded keyword interpretation" unless config.config.fetch(:token) == expected
     check(path, key_path, "unsupported_yaml")
   end

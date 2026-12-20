@@ -14,6 +14,14 @@ check_bytes = fn ->
   end
 end
 
+folded_strings = %{
+  "keyword_first" => "on\nx",
+  "keyword_last" => "x\non",
+  "blank_line" => "on\n\nn",
+  "unicode" => "yeſ\nx",
+  "symbol_like" => ":label\ncontinuation"
+}
+
 case {kind, ExCredentials.load(opts)} do
   {"rich", {:ok, data}} ->
     expected = %{
@@ -31,6 +39,7 @@ case {kind, ExCredentials.load(opts)} do
         "fullwidth" => "ｏｆｆ"
       },
       "quoted" => "false",
+      "folded_strings" => folded_strings,
       "scalars" => %{
         "number" => 1000,
         "plus" => "+",
@@ -59,7 +68,8 @@ case {kind, ExCredentials.load(opts)} do
   {"empty", {:ok, data}} when data == %{} ->
     :ok
 
-  {"unicode_edit", {:ok, %{"unicode_keywords" => flags, "extra" => "kept"}}} ->
+  {"unicode_edit",
+   {:ok, %{"unicode_keywords" => flags, "extra" => "kept", "folded_strings" => ^folded_strings}}} ->
     unless Map.take(flags, [
              "long_s_false",
              "ligature_off",

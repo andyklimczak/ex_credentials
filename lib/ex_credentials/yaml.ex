@@ -53,16 +53,25 @@ defmodule ExCredentials.YAML do
   end
 
   defp resolve_plain(value) do
-    # Psych uses line-anchored regexes for short, folded plain scalars. Refuse
-    # the ambiguous multi-line spellings rather than treat a Rails flag as text.
-    # Quoted and block strings are never passed to this resolver.
-    if byte_size(value) in 2..20 and String.contains?(value, "\n") and
-         length(String.codepoints(value)) <= 5 and
-         Regex.match?(~r/\A[ytonf~]/iu, value) and
+    if String.contains?(value, "\n"),
+      do: resolve_multiline(value),
+      else: resolve_single_line(value)
+  end
+
+  defp resolve_multiline(value) do
+    # Psych's LF branch bypasses all other scalar types. It still attempts
+    # keyword resolution for short scalars unless a line starts outside
+    # this class: `on\nn` may be boolean, but `on\nx` stays a string.
+    if byte_size(value) <= 20 and length(String.codepoints(value)) <= 5 and
+         not Regex.match?(~r/^[^ytonf~]/imu, value) and
          Enum.any?(:binary.split(value, "\n", [:global]), &keyword_line?/1) do
       unsupported!()
     end
 
+    value
+  end
+
+  defp resolve_single_line(value) do
     # Psych matches complete plain keywords using Unicode case insensitive
     # regexes (e.g. U+017F folds to `s` and U+FB00 folds to `ff`).
     case :string.casefold(value) do
