@@ -9,16 +9,14 @@ defmodule ExCredentials.MixProject do
       app: :ex_credentials,
       version: "0.1.0",
       elixir: "~> 1.19",
-      compilers: [:elixir_make] ++ Mix.compilers(),
-      make_clean: ["clean"],
       deps: [
-        {:elixir_make, "~> 0.10.1", runtime: false},
+        {:yamerl, "== 0.10.0", runtime: false},
         {:ex_doc, "~> 0.40.5", only: :dev, runtime: false}
       ],
       description:
         "Encrypted YAML credentials for Elixir with bidirectional Rails compatibility.",
       package: [
-        files: ~w(lib c_src/yaml_events.c Makefile mix.exs LICENSE) ++ @guides,
+        files: ~w(lib mix.exs LICENSE) ++ @guides,
         licenses: ["MIT"],
         links: %{"GitHub" => @source_url}
       ],
@@ -31,5 +29,7 @@ defmodule ExCredentials.MixProject do
     ]
   end
 
-  def application, do: [extra_applications: [:crypto]]
+  # Include yamerl's BEAMs in releases without starting its configurable
+  # constructor application. The scanner does not use that application state.
+  def application, do: [extra_applications: [:crypto], included_applications: [:yamerl]]
 end

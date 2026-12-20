@@ -31,8 +31,7 @@ jobs:
         with:
           elixir-version: ${{ matrix.elixir }}
           otp-version: ${{ matrix.otp }}
-      - run: sudo apt-get update && sudo apt-get install -y libyaml-dev pkg-config
-      - run: mix local.hex --force
+      - run: mix local.hex --force && mix local.rebar --force
       - run: mix deps.get
       - run: mix format --check-formatted
       - run: MIX_ENV=test mix compile --warnings-as-errors
@@ -42,6 +41,18 @@ jobs:
         run: |
           mix docs --warnings-as-errors
           bash test/package/check.sh
+
+  pure-consumer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and boot without native dependencies
+        run: |
+          docker run --rm -e ERL_FLAGS -v "$PWD:/src" -w /src \
+            elixir:1.20.5-otp-29-slim@sha256:26c1b699eeb46518c8782681d42d60464002f4f8edc103ae01c5321c1cf28831 \
+            bash -ec 'apt-get update; apt-get install -y --no-install-recommends ca-certificates git; git config --global --add safe.directory /src; bash test/consumer/pure.sh'
 
   rails:
     name: Rails reference ${{ matrix.rails }} / Ruby ${{ matrix.ruby }}
@@ -89,8 +100,7 @@ jobs:
         with:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
-      - run: sudo apt-get update && sudo apt-get install -y libyaml-dev pkg-config
-      - run: mix local.hex --force
+      - run: mix local.hex --force && mix local.rebar --force
       - run: mix deps.get && mix compile --warnings-as-errors
       - run: bundle exec ruby test/interop/rails_fixture.rb
       - run: bundle exec ruby test/interop/round_trip.rb

@@ -1,7 +1,7 @@
 defmodule ExCredentials.YAML do
   @moduledoc false
 
-  alias ExCredentials.YAML.Native
+  alias ExCredentials.YAML.Tokens
 
   @timestamp ~r/\A-?\d{4}-(?<month>\d{1,2})-(?<day>\d{1,2})(?<separator>[Tt]|[ \t]+)(?<hour>\d{1,2}):(?<minute>\d\d):(?<second>\d\d)(?:\.\d*)?(?:[ \t]*(?<zone>Z|[+-]\d{1,2}:?(?:\d\d)?))?\z/
   @offset ~r/\A[+-](?<hour>\d{1,2}):?(?<minute>\d{1,2})?\z/
@@ -23,33 +23,18 @@ defmodule ExCredentials.YAML do
     cond do
       byte_size(text) > ExCredentials.RailsFormat.max_yaml_bytes() -> {:error, :file_too_large}
       not String.valid?(text) -> {:error, :invalid_yaml}
-      true -> decode(text)
+      true -> Tokens.decode(text, &decode/1)
     end
   end
 
-  defp decode(text) do
-    # libyaml recognizes document syntax; resolve only the supported data types.
-    with {:module, Native} <- Code.ensure_loaded(Native),
-         {:ok, events} <- Native.events(text) do
-      case events do
-        [] ->
-          {:ok, %{}}
+  defp decode([]), do: {:ok, %{}}
 
-        [_ | _] ->
-          case parse_node(events) do
-            {nil, []} -> {:ok, %{}}
-            {map, []} when is_map(map) -> {:ok, map}
-            _ -> unsupported!()
-          end
-      end
-    else
-      {:error, reason} when reason in [:invalid_yaml, :unsupported_yaml] -> {:error, reason}
-      _ -> {:error, :yaml_parser_unavailable}
+  defp decode(events) do
+    case parse_node(events) do
+      {nil, []} -> {:ok, %{}}
+      {map, []} when is_map(map) -> {:ok, map}
+      _ -> unsupported!()
     end
-  catch
-    :throw, :unsupported_yaml -> {:error, :unsupported_yaml}
-    # Parser errors may embed source bytes; do not propagate them.
-    _, _ -> {:error, :invalid_yaml}
   end
 
   defp resolve_plain(value) do

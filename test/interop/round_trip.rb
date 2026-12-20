@@ -31,16 +31,39 @@ end
   end
 end
 
-# Check libyaml's character stream rules against an independent Rails reader.
+# Rails uses the three raw Unicode line breaks as syntax; yamerl can give
+# a different value depending on the scalar style. Refuse the raw form,
+# retain authenticated bytes, and verify that escaped values still agree.
 unicode = "one: alpha\u2028two: beta\u2029three: gamma\u0085quoted: \"left\u2028  right\"\nblock: |\u2029  first\u2029  second\u2029escaped: \"left\\x7fright\"\n"
 RailsFixture.with_credentials(unicode) do |config, path, key_path|
   expected = { one: "alpha", two: "beta", three: "gamma", quoted: "left\u2028right",
     block: "first\u2029second\u2029", escaped: "left\u007fright" }
   abort "Rails Unicode break handling differs" unless config.config == expected
-  check(path, key_path, "unicode_lines", unicode.b)
+  check(path, key_path, "unsupported_yaml_bytes", unicode.b)
 end
 
-["%YAML 1.3\n---\nvalid: looking\n", "token: \"left\u007fright\"\n", "token: \"left\u0080right\"\n"].each do |text|
+escaped = "one: alpha\ntwo: beta\nthree: gamma\nquoted: \"left\\Lright\"\nblock: \"first\\Psecond\\P\"\nescaped: \"left\\x7fright\"\nnel: \"left\\Nright\"\nemoji: \"\\U0001F603\"\n"
+RailsFixture.with_credentials(escaped) do |config, path, key_path|
+  expected = { one: "alpha", two: "beta", three: "gamma", quoted: "left\u2028right",
+    block: "first\u2029second\u2029", escaped: "left\u007fright", nel: "left\u0085right", emoji: "😃" }
+  abort "Rails escaped Unicode handling differs" unless config.config == expected
+  check(path, key_path, "escaped_unicode", escaped.b)
+end
+
+syntax_cases = {
+  "%YAML 1.3\n---\nvalid: looking\n" => "invalid_yaml",
+  "token: \"left\\qright\"\n" => "invalid_yaml",
+  "%YAML 1.1\n%YAML 1.2\n---\ntoken: value\n" => "unsupported_yaml",
+  "%YAML 1.1\ntoken: value\n" => "unsupported_yaml",
+  "token: %word\n" => "invalid_yaml",
+  "token: |\n  \t\n" => "unsupported_yaml",
+  "token: \"\\uD83D\\uDE03\"\n" => "invalid_yaml",
+  "token: \"\\U0000D83D\\U0000DE03\"\n" => "invalid_yaml",
+  "\uFEFF\ttoken: value\n" => "unsupported_yaml",
+  "token: \"left\u007fright\"\n" => "invalid_yaml",
+  "token: \"left\u0080right\"\n" => "invalid_yaml"
+}
+syntax_cases.each do |text, kind|
   RailsFixture.with_credentials(text, raw: true) do |config, path, key_path|
     rejected = begin
       config.config
@@ -49,7 +72,23 @@ end
       error.is_a?(Psych::SyntaxError) || error.class.name == "ActiveSupport::EncryptedConfiguration::InvalidContentError"
     end
     abort "Expected Rails to reject invalid YAML syntax" unless rejected
-    check(path, key_path, "invalid_yaml")
+    check(path, key_path, kind)
+  end
+end
+
+# Preserve exact Rails behavior on the reference side while refusing syntax
+# that the pure scanner can read differently. Authenticate raw bytes as-is.
+{
+  "token: >+\n  hello\n" => "hello\n",
+  "token: >2-\n    first\n  second\n" => "  first\nsecond",
+  "token:\n  -" => [nil],
+  "token: [?word]\n" => [{word: nil}],
+  "token: {?word: value}\n" => {word: "value"},
+  "%YAML 1.2\n---\ntoken: value\n" => "value"
+}.each do |text, expected|
+  RailsFixture.with_credentials(text) do |config, path, key_path|
+    abort "Unexpected Rails interpretation of unsupported YAML" unless config.config.fetch(:token) == expected
+    check(path, key_path, "unsupported_yaml_bytes", text.b)
   end
 end
 
@@ -118,6 +157,9 @@ end
   "secret: 12:34" => "unsupported_yaml",
   "secret: \xff".b => "invalid_yaml",
   "secret: &value 1\ncopy: *value" => "unsupported_yaml",
+  "secret: &value []\n" => "unsupported_yaml",
+  "secret: ! false\n" => "unsupported_yaml",
+  "secret: !\n" => "unsupported_yaml",
   "same: 1\nsame: 2" => "unsupported_yaml",
   "single: 1\n---\nsecond: 2" => "unsupported_yaml",
   { "secret" => "not a serialized String" } => "unsupported_payload"

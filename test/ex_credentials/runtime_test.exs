@@ -208,12 +208,68 @@ defmodule ExCredentials.RuntimeTest do
   test "refuses YAML aliases, custom tags, and collections beyond the depth limit", ctx do
     for text <- [
           "a: &x 1\nb: *x\n",
+          "a: &x []\n",
+          "a: ! scalar\n",
+          "a: !\n",
+          "a: [!]\n",
+          "a: ! \"scalar\"\n",
+          "a: ! []\n",
           "a: !custom scalar\n",
           "a: " <> String.duplicate("[", 64) <> "0" <> String.duplicate("]", 64)
         ] do
       File.write!(ctx.encrypted_path, RailsFormat.encrypt(text, ctx.key))
       assert_result(ExCredentials.load(), {:error, :unsupported_yaml})
     end
+  end
+
+  test "the token parser does not start or consult the yamerl constructor application", ctx do
+    previous = Application.fetch_env(:yamerl, :node_mods)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, value} -> Application.put_env(:yamerl, :node_mods, value)
+        :error -> Application.delete_env(:yamerl, :node_mods)
+      end
+    end)
+
+    Application.put_env(:yamerl, :node_mods, :invalid_constructor_configuration)
+    refute Enum.any?(Application.started_applications(), &(elem(&1, 0) == :yamerl))
+    File.write!(ctx.encrypted_path, RailsFormat.encrypt("flag: !!str false\n", ctx.key))
+    assert_result(ExCredentials.load(), {:ok, %{"flag" => "false"}})
+  end
+
+  test "enforces depth, byte and token budgets without returning credential text", ctx do
+    # Cross feed boundaries as well as exercising exact accepted depth.
+    nest = fn levels ->
+      "a: " <>
+        String.duplicate("[", levels) <>
+        "\"" <>
+        String.duplicate("q", 20_000) <>
+        "\"" <> String.duplicate("]", levels)
+    end
+
+    File.write!(ctx.encrypted_path, RailsFormat.encrypt(nest.(63), ctx.key))
+    assert_result(match?({:ok, %{"a" => [_]}}, ExCredentials.load()), true)
+    File.write!(ctx.encrypted_path, RailsFormat.encrypt(nest.(64), ctx.key))
+    assert_result(ExCredentials.load(), {:error, :unsupported_yaml})
+
+    # This map/sequence emits eleven structural tokens, two per scalar
+    # entry, and three for the final empty sequence: exactly 100,000.
+    dense = "a:\n" <> String.duplicate("  - 0\n", 49_993)
+    File.write!(ctx.encrypted_path, RailsFormat.encrypt(dense <> "  - []\n", ctx.key))
+
+    assert_result(
+      match?({:ok, %{"a" => items}} when length(items) == 49_994, ExCredentials.load()),
+      true
+    )
+
+    File.write!(ctx.encrypted_path, RailsFormat.encrypt(dense <> "  - 0\n  - 0\n", ctx.key))
+    assert_result(ExCredentials.load(), {:error, :yaml_complexity_limit})
+
+    max_bytes = RailsFormat.max_yaml_bytes()
+    comment = "#" <> String.duplicate(" ", max_bytes - 1)
+    assert_result(ExCredentials.YAML.parse(comment), {:ok, %{}})
+    assert_result(ExCredentials.YAML.parse(comment <> " "), {:error, :file_too_large})
   end
 
   defp assert_result(actual, expected) do

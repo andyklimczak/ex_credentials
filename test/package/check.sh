@@ -13,7 +13,7 @@ fi
 tar -xOf "$work/package.tar" contents.tar.gz > "$work/contents.tar.gz"
 tar -tzf "$work/contents.tar.gz" | LC_ALL=C sort > "$work/actual"
 {
-  printf '%s\n' CHANGELOG.md CONTRIBUTING.md LICENSE Makefile README.md SECURITY.md mix.exs c_src/yaml_events.c guides/usage.md
+  printf '%s\n' CHANGELOG.md CONTRIBUTING.md LICENSE README.md SECURITY.md mix.exs guides/usage.md
   # Only tracked Elixir source belongs under lib/.
   git ls-files -z -- lib | while IFS= read -r -d '' path; do
     case "$path" in
@@ -27,12 +27,13 @@ if ! cmp -s "$work/actual" "$work/expected"; then
   exit 1
 fi
 tar -xOf "$work/package.tar" metadata.config > "$work/metadata"
-if ! grep -q '<<"elixir_make">>' "$work/metadata" || grep -q '<<"ex_doc">>\|<<"yamerl">>' "$work/metadata"; then
+if [[ $(grep -o '{<<"name">>,<<"[^"]*">>}' "$work/metadata" | LC_ALL=C sort) != $'{<<"name">>,<<"ex_credentials">>}\n{<<"name">>,<<"yamerl">>}' ]] ||
+   ! grep -Fq '{<<"requirement">>,<<"== 0.10.0">>}' "$work/metadata"; then
   printf '%s\n' 'unexpected Hex package dependencies' >&2
   exit 1
 fi
 for field in '{<<"name">>,<<"ex_credentials">>}.' '{<<"version">>,<<"0.1.0">>}.' \
-             '{<<"licenses">>,[<<"MIT">>]}.' '{<<"build_tools">>,[<<"mix">>,<<"make">>]}.'; do
+             '{<<"licenses">>,[<<"MIT">>]}.' '{<<"build_tools">>,[<<"mix">>]}.'; do
   if ! grep -Fqx "$field" "$work/metadata"; then
     printf '%s\n' 'unexpected Hex package metadata' >&2
     exit 1

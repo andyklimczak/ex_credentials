@@ -35,6 +35,7 @@ ELIXIR
 cat > "$work/project/config/config.exs" <<'ELIXIR'
 import Config
 config :ex_credentials, :credentials, environment: :production
+config :yamerl, :node_mods, :invalid_constructor_configuration
 ELIXIR
 cat > "$work/project/config/runtime.exs" <<'ELIXIR'
 import Config
@@ -58,6 +59,7 @@ defmodule ReleaseSmoke do
     actual = :crypto.hash(:sha256, value) |> Base.encode16(case: :lower)
 
     if actual != System.fetch_env!("EXPECTED_DIGEST") or Code.ensure_loaded?(Mix) or
+         Enum.any?(Application.started_applications(), &(elem(&1, 0) == :yamerl)) or
          Enum.any?(["ruby", "mix", "cc", "make", "pkg-config"], &System.find_executable/1) do
       raise "release runtime verification failed"
     end

@@ -1,0 +1,5 @@
+## Review
+
+- **Correct:** The working tree refuses empty explicit `!`, catches both surrogate escape lengths and leading tabs after a UTF-8 BOM, and restricts leading `?` in plain scalars without affecting quoted strings. The tests cover Psych’s flow sequence and mapping differences, plus acceptance at 4 MiB, 64 collection levels, and 100,000 tokens and rejection one over each limit. See `lib/ex_credentials/yaml/tokens.ex:21–29,95–176`, `test/ex_credentials/runtime_test.exs:208–266`, and `test/interop/round_trip.rb:60–92`.
+- **Finding (P2):** The two budget acceptance assertions can print decrypted synthetic values on failure. Pass the `match?` result to the existing `assert_result/2` helper instead (`test/ex_credentials/runtime_test.exs:252,260`).
+- **Merge verdict: OK with notes.** The pure-consumer job uses fresh Mix and Hex homes and exercises package compilation and release boot. Include `test/consumer/pure.sh` in the commit; it is currently untracked and CI invokes it at `.github/workflows/ci.yml:55`. Source review only; no tests or installs run.

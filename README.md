@@ -12,7 +12,7 @@ ExCredentials is not yet on Hex. Add it to `deps` in `mix.exs` and run `mix deps
 {:ex_credentials, git: "https://github.com/andyklimczak/ex_credentials.git", branch: "master"}
 ```
 
-Use Elixir 1.19 or 1.20 with compatible OTP. You need a C compiler, Make, `pkg-config`, libyaml headers, and the matching Erlang/OTP headers (`erl_nif.h`). On Debian/Ubuntu, install `build-essential pkg-config libyaml-dev` and, if OTP packages its headers separately, `erlang-dev`. Linux is tested in CI; macOS is not verified.
+Use Elixir 1.19 or 1.20 with compatible OTP. The YAML parser is pure Erlang; no system development packages are needed. If Mix prompts for Hex or Rebar, let it install them.
 
 ## Quick start
 
@@ -48,7 +48,7 @@ Lookups read the latest file. Defaults apply only to missing paths, not to `fals
 
 Copy Rails' `config/credentials.yml.enc` as-is and supply its matching key separately. Skip `init`: Rails can reopen files edited with Mix, and Elixir can read Rails edits. Use a single YAML mapping with unique string keys and plain data; see the [configuration and deployment guide](guides/usage.md) for the supported subset and environment-specific paths.
 
-Supply the key via `EX_CREDENTIALS_MASTER_KEY`, `RAILS_MASTER_KEY`, or `config/master.key`. Both variables take precedence over the file; if both are nonblank, they must match. Never commit the key or include it in a release image. At runtime, place the encrypted file under the release working directory or configure a path; install the libyaml shared library (e.g. `libyaml-0-2` on Debian/Ubuntu). Ruby, Mix and build tools are not needed to run the release.
+Supply the key via `EX_CREDENTIALS_MASTER_KEY`, `RAILS_MASTER_KEY`, or `config/master.key`. Both variables take precedence over the file; if both are nonblank, they must match. Never commit the key or include it in a release image. At runtime, place the encrypted file under the release working directory or configure a path. Ruby, Mix and build tools are not needed to run the release.
 
 | Mix command | What it does |
 | --- | --- |

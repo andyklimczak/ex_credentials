@@ -95,7 +95,7 @@ Dir.mktmpdir("ex-credentials-cli-") do |dir|
   abort "Sticky temporary root changed ciphertext or left editor files" unless File.binread(shared_content) == rails_ciphertext && Dir.glob(File.join(shared_temp, "**/ex-credentials-*")).empty?
 
   # Include an LF-free final line and Unicode to check literal byte preservation.
-  changed = (RailsFixture::YAML_TEXT + "# keep this last comment ☃\nproof: #{marker}\u2028extra: kept").b
+  changed = (RailsFixture::YAML_TEXT + "# keep this last comment ☃\nproof: #{marker}\nextra: kept").b
   File.binwrite(input, changed)
   mix_credentials("edit", dir, env: child_env.merge("VISUAL" => editor(dir, "replace", input), "EDITOR" => "missing-editor"), redact: [marker, original_key.strip])
   read_by_rails = reference(shared_content, shared_key)
@@ -120,10 +120,26 @@ Dir.mktmpdir("ex-credentials-cli-") do |dir|
 
   File.binwrite(input, "#{marker}: [unclosed")
   mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "write", input)), failure: "valid UTF-8 YAML", redact: [marker])
-  ["%YAML 1.3\n---\n#{marker}: value\n", "#{marker}: \"left\u007fright\"\n"].each do |text|
+  ["%YAML 1.3\n---\n#{marker}: value\n", "#{marker}: \"left\u007fright\"\n", "#{marker}: %word\n", "#{marker}: \"\\uD83D\\uDE03\"\n"].each do |text|
     File.binwrite(input, text)
     mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "write", input)), failure: "valid UTF-8 YAML", redact: [marker])
     abort "Invalid YAML syntax replaced ciphertext" unless File.binread(shared_content) == saved
+    abort "Rails cannot reopen credentials after a rejected edit" unless reference(shared_content, shared_key).config[:region] == "local"
+  end
+  ["\u0085", "\u2028", "\u2029"].each do |separator|
+    text = "proof: #{marker}#{separator}extra: kept\n"
+    RailsFixture.with_credentials(text) do |config, _path, _key|
+      abort "Unexpected Rails Unicode separator handling" unless config.config[:proof] == marker && config.config[:extra] == "kept"
+    end
+    File.binwrite(input, text)
+    mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "write", input)), failure: "unsupported YAML", redact: [marker])
+    abort "Unsupported Unicode separator replaced ciphertext" unless File.binread(shared_content) == saved
+    abort "Rails cannot reopen credentials after a rejected edit" unless reference(shared_content, shared_key).config[:region] == "local"
+  end
+  ["%YAML 1.1\n#{marker}: value\n", "#{marker}: >+\n  hello\n", "#{marker}:\n  -"].each do |text|
+    File.binwrite(input, text)
+    mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "write", input)), failure: "unsupported YAML", redact: [marker])
+    abort "Unsupported YAML replaced ciphertext" unless File.binread(shared_content) == saved
     abort "Rails cannot reopen credentials after a rejected edit" unless reference(shared_content, shared_key).config[:region] == "local"
   end
   %w[.e+5 0x_ 0b_ +0_].each do |scalar|

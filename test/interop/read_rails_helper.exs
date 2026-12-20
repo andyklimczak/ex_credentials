@@ -89,18 +89,23 @@ case {kind, ExCredentials.load(opts)} do
 
     check_bytes.()
 
-  {"unicode_lines", {:ok, data}} ->
+  {"escaped_unicode", {:ok, data}} ->
     expected = %{
       "one" => "alpha",
       "two" => "beta",
       "three" => "gamma",
       "quoted" => "left\u2028right",
       "block" => "first\u2029second\u2029",
-      "escaped" => "left\dright"
+      "escaped" => "left\dright",
+      "nel" => "left\u0085right",
+      "emoji" => "😃"
     }
 
     unless data === expected, do: raise("Rails Unicode fixture values differ")
 
+    check_bytes.()
+
+  {"unsupported_yaml_bytes", {:error, :unsupported_yaml}} ->
     check_bytes.()
 
   {"unsupported_yaml", {:error, :unsupported_yaml}} ->

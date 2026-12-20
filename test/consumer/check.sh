@@ -12,8 +12,9 @@ export BUNDLE_GEMFILE="$repo/test/interop/Gemfile"
 export BUNDLE_PATH="${BUNDLE_PATH:-$repo/vendor/bundle}"
 export ACTIVE_SUPPORT_VERSION=8.1.4.1 TEST_RAILS_CLI=1
 unset PSYCH_VERSION
-export MIX_ARCHIVES="$work/archives" ERL_FLAGS='+S 4:4'
-mkdir -p "$MIX_ARCHIVES" "$work/bin" "$work/home" "$work/runtime-tmp"
+unset MIX_ARCHIVES MIX_REBAR3
+export MIX_HOME="$work/mix" HEX_HOME="$work/hex" ERL_FLAGS='+S 4:4'
+mkdir -p "$MIX_HOME" "$HEX_HOME" "$work/bin" "$work/home" "$work/runtime-tmp"
 
 step() {
   local label=$1
@@ -28,6 +29,7 @@ for name in sh cat cp cut date dirname basename env grep head id mkdir readlink 
   ln -s "$(command -v "$name")" "$work/bin/$name"
 done
 step 'install Hex in temporary archives' mix local.hex --force
+step 'install Rebar in temporary Mix home' mix local.rebar --force
 step 'install Phoenix generator in temporary archives' mix archive.install hex phx_new 1.8.19 --force
 step 'check isolated Rails reference bundle' bundle check
 cd "$work"

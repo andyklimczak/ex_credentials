@@ -21,4 +21,11 @@ These are the saved reports from fresh read-only reviewers. They concern synthet
 | [15 — Final maintainability](15-final-maintenance.md) | Consolidated the build's guide list, kept the independent package manifest, and added successful `get/1` coverage at release startup. |
 | [16 — Temporary-root follow-up](16-temp-root-follow-up.md) | Confirmed the editor and staging fix, including atomic creation, redacted errors and isolated subprocess environments. |
 
+| [17 — Pure BEAM safety](17-beam-safety.md) | Reject pending and explicit unsafe properties; scan without starting yamerl’s constructor application; bound work even if the caller exits. |
+| [18 — Pure BEAM interoperability](18-beam-interop.md) | Added paired Psych controls for folded blocks, EOF indicators, directives, warning recoveries, and surrogate escapes; rejected edits leave Rails-readable ciphertext unchanged. |
+| [19 — Pure BEAM architecture](19-beam-architecture.md) | Pinned yamerl because the warning checks use its shipped record. Preserved depth errors and tested byte, depth and token boundaries. |
+| [20 — Pure BEAM delivery](20-beam-delivery.md) | Isolated Hex/Rebar state, asserted a pure package manifest, and added a minimal-environment consumer gate without native tools or libyaml. |
+| [21 — Pure BEAM follow-up](21-beam-follow-up.md) | Closed empty-tag, eight-digit surrogate, and first-line BOM/tab cases; checked exact size and token limits. |
+| [22 — Pure BEAM boundary](22-beam-boundary.md) | Confirmed the final corrections and minimal consumer gate. Budget assertions now report only booleans on failure. |
+
 The code and reproducible proof are in [IMPLEMENTATION.md](../../IMPLEMENTATION.md). No report represents publication approval.
