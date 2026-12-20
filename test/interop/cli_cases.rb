@@ -138,7 +138,8 @@ Dir.mktmpdir("ex-credentials-cli-") do |dir|
     abort "Unsupported Unicode separator replaced ciphertext" unless File.binread(shared_content) == saved
     abort "Rails cannot reopen credentials after a rejected edit" unless reference(shared_content, shared_key).config[:region] == "local"
   end
-  ["%YAML 1.1\n#{marker}: value\n", "#{marker}: >+\n  hello\n", "#{marker}:\n  -", "#{marker}: {\"a\"\n  :}"].each do |text|
+  ["%YAML 1.1\n#{marker}: value\n", "#{marker}: >+\n  hello\n", "#{marker}:\n  -", "#{marker}: {\"a\"\n  :}",
+    "a:\n?\nb: #{marker}\n"].each do |text|
     File.binwrite(input, text)
     mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "write", input)), failure: "unsupported YAML", redact: [marker])
     abort "Unsupported YAML replaced ciphertext" unless File.binread(shared_content) == saved

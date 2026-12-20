@@ -173,19 +173,30 @@ defmodule ExCredentials.YAML do
 
   defp parse_mapping([:end_mapping | rest], mapping), do: {mapping, rest}
 
-  defp parse_mapping(events, mapping) do
+  defp parse_mapping([:key | events], mapping) do
     {key, rest} = parse_node(events)
     if not is_binary(key) or key == "<<" or Map.has_key?(mapping, key), do: unsupported!()
-    {value, rest} = parse_node(rest)
-    parse_mapping(rest, Map.put(mapping, key, value))
+
+    case rest do
+      [:value | events] ->
+        {value, rest} = parse_node(events)
+        parse_mapping(rest, Map.put(mapping, key, value))
+
+      _ ->
+        unsupported!()
+    end
   end
+
+  defp parse_mapping(_, _), do: unsupported!()
 
   defp parse_sequence([:end_sequence | rest], values), do: {Enum.reverse(values), rest}
 
-  defp parse_sequence(events, values) do
+  defp parse_sequence([:entry | events], values) do
     {value, rest} = parse_node(events)
     parse_sequence(rest, [value | values])
   end
+
+  defp parse_sequence(_, _), do: unsupported!()
 
   defp unsupported!, do: throw(:unsupported_yaml)
 end

@@ -158,6 +158,30 @@ RailsFixture.with_credentials(flow) do |config, path, key_path|
   check(path, key_path, "flow_separators", flow.b)
 end
 
+# Some Rails versions load a nil key; newer ones reject it. Neither is
+# a string-key mapping, and the missing node must not silently disappear.
+["a:\n?\nb: c\n", "a:\n?\n", "a:\n?\n: c\n"].zip([
+  {a: nil, nil => nil, b: "c"}, {a: nil, nil => nil}, {a: nil, nil => "c"}
+]).each do |text, legacy|
+  RailsFixture.with_credentials(text, raw: true) do |config, path, key_path|
+    invalid_key = defined?(ActiveSupport::EncryptedConfiguration::InvalidKeyError)
+    outcome = begin
+      config.config == legacy ? :nil_key : :unexpected
+    rescue StandardError => error
+      abort "Unexpected Rails error for omitted key" unless invalid_key && error.is_a?(ActiveSupport::EncryptedConfiguration::InvalidKeyError)
+      :invalid_key
+    end
+    abort "Unexpected Rails behavior for omitted key" unless outcome == (invalid_key ? :invalid_key : :nil_key)
+    check(path, key_path, "unsupported_yaml_bytes", text.b)
+  end
+end
+
+explicit_keys = "? \"\"\n: shown\n?\n  identifier\n: shown\n"
+RailsFixture.with_credentials(explicit_keys) do |config, path, key_path|
+  abort "Rails explicit string key controls differ" unless config.config == {:"" => "shown", identifier: "shown"}
+  check(path, key_path, "explicit_string_keys", explicit_keys.b)
+end
+
 dash_key = "items:\n- one\n-next: ok\n"
 RailsFixture.with_credentials(dash_key) do |config, path, key_path|
   abort "Rails indentless list control differs" unless config.config == {items: ["one"], :"-next" => "ok"}

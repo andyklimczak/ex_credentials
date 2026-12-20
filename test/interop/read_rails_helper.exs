@@ -140,6 +140,12 @@ case {kind, ExCredentials.load(opts)} do
 
     check_bytes.()
 
+  {"explicit_string_keys", {:ok, data}} ->
+    unless data === %{"" => "shown", "identifier" => "shown"},
+      do: raise("Rails explicit string key controls differ")
+
+    check_bytes.()
+
   {"unsupported_yaml_bytes", {:error, :unsupported_yaml}} ->
     check_bytes.()
 

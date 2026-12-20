@@ -316,15 +316,19 @@ defmodule ExCredentials.YAML.Tokens do
 
   defp event({:yamerl_yaml_directive, _, _, _}, _, _, _), do: throw(:invalid_yaml)
 
+  # Preserve structural markers: yamerl can emit a key marker without a
+  # node, and dropping it would silently remove that key from the document.
+  defp event({:yamerl_mapping_key, _, _}, events, depth, docs),
+    do: {[:key | events], depth, docs}
+
+  defp event({:yamerl_mapping_value, _, _}, events, depth, docs),
+    do: {[:value | events], depth, docs}
+
+  defp event({:yamerl_sequence_entry, _, _}, events, depth, docs),
+    do: {[:entry | events], depth, docs}
+
   defp event(token, events, depth, docs)
-       when elem(token, 0) in [
-              :yamerl_stream_start,
-              :yamerl_stream_end,
-              :yamerl_doc_end,
-              :yamerl_sequence_entry,
-              :yamerl_mapping_key,
-              :yamerl_mapping_value
-            ],
+       when elem(token, 0) in [:yamerl_stream_start, :yamerl_stream_end, :yamerl_doc_end],
        do: {events, depth, docs}
 
   defp event(_, _, _, _), do: throw(:unsupported_yaml)
