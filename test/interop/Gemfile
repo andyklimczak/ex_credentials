@@ -3,5 +3,7 @@ source "https://rubygems.org"
 # Test oracle only. The library must never depend on Ruby at runtime.
 version = ENV.fetch("ACTIVE_SUPPORT_VERSION", "~> 8.1.4")
 gem "activesupport", version
+# Exercise the older scalar scanner independently of Ruby's default Psych.
+gem "psych", ENV.fetch("PSYCH_VERSION") unless ENV.fetch("PSYCH_VERSION", "").empty?
 # Install the full CLI only in the real-Rails job.
 gem "rails", version if ENV["TEST_RAILS_CLI"] == "1"

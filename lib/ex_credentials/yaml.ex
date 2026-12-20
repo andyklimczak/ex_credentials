@@ -9,8 +9,13 @@ defmodule ExCredentials.YAML do
     keep_duplicate_keys: true
   ]
 
-  @timestamp ~r/\A-?\d{4}-\d{1,2}-\d{1,2}(?:[Tt]|[ \t]+)\d{1,2}:\d\d:\d\d(?:\.\d*)?(?:[ \t]*(?:Z|[+-]\d{1,2}:?(?:\d\d)?))?\z/
-  @date ~r/\A\d{4}-\d{1,2}-\d{1,2}\z/
+  @timestamp ~r/\A-?\d{4}-(?<month>\d{1,2})-(?<day>\d{1,2})(?<separator>[Tt]|[ \t]+)(?<hour>\d{1,2}):(?<minute>\d\d):(?<second>\d\d)(?:\.\d*)?(?:[ \t]*(?<zone>Z|[+-]\d{1,2}:?(?:\d\d)?))?\z/
+  @offset ~r/\A[+-](?<hour>\d{1,2}):?(?<minute>\d{1,2})?\z/
+  @date ~r/\A(\d{4})-(\d{1,2})-(\d{1,2})\z/
+  @malformed_float ~r/\A[+-]?\.[eE][+-]\d+\z/
+  # Older Psych strips integer separators before conversion. These spellings
+  # either raise or differ in type across versions; quote them to keep them literal.
+  @ambiguous_integer ~r/\A[+-]?0(?:[bx])?[_,]+\z/
   @sexagesimal ~r/\A[+-]?\d[\d_]*(?::[0-5]?\d){1,2}(?:\.[\d_]*)?\z/
   @float ~r/\A[+-]?(?:\d[\d_,]*\.\d*|\.\d+)(?:[eE][+-]\d+)?\z/
   @integer_patterns [
@@ -122,8 +127,9 @@ defmodule ExCredentials.YAML do
 
   defp resolve_number(value) do
     cond do
-      Regex.match?(@date, value) or Regex.match?(@timestamp, value) or
-          Regex.match?(@sexagesimal, value) ->
+      date_object?(value) or timestamp_type?(value) or
+        Regex.match?(@sexagesimal, value) or Regex.match?(@malformed_float, value) or
+          Regex.match?(@ambiguous_integer, value) ->
         unsupported!()
 
       match?(<<":", _, _::binary>>, value) ->
@@ -146,6 +152,56 @@ defmodule ExCredentials.YAML do
           if Regex.match?(pattern, value), do: integer(value, base)
         end)
     end
+  end
+
+  # Psych attempts a Gregorian date parse after the lexical check. A valid
+  # date represents a Ruby Date, which we don't expose; an impossible date
+  # falls back to the original string and must stay a string for us as well.
+  defp date_object?(value) do
+    with [_, year, month, day] <- Regex.run(@date, value),
+         {:ok, _} <-
+           Date.new(String.to_integer(year), String.to_integer(month), String.to_integer(day)) do
+      true
+    else
+      _ -> false
+    end
+  end
+
+  # Ruby Time accepts day 1..31 even when Date would reject that day in the
+  # given month. Out-of-range time components instead fall back to strings.
+  # A tab in the date/time separator is unsafe across Psych versions.
+  defp timestamp_type?(value) do
+    case Regex.named_captures(@timestamp, value) do
+      nil ->
+        false
+
+      %{
+        "month" => month,
+        "day" => day,
+        "separator" => separator,
+        "hour" => hour,
+        "minute" => minute,
+        "second" => second,
+        "zone" => zone
+      } ->
+        hour = String.to_integer(hour)
+        minute = String.to_integer(minute)
+        second = String.to_integer(second)
+
+        String.contains?(separator, "\t") or
+          (String.to_integer(month) in 1..12 and String.to_integer(day) in 1..31 and
+             minute <= 59 and second <= 60 and
+             (hour < 24 or (hour == 24 and minute == 0 and second == 0)) and valid_offset?(zone))
+    end
+  end
+
+  defp valid_offset?(zone) when zone in ["", "Z"], do: true
+
+  defp valid_offset?(zone) do
+    %{"hour" => hour, "minute" => minute} = Regex.named_captures(@offset, zone)
+
+    String.to_integer(hour) * 60 + String.to_integer(if minute == "", do: "0", else: minute) <
+      1440
   end
 
   defp integer(value, base) do

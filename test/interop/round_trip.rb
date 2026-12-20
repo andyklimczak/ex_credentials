@@ -31,12 +31,46 @@ end
   end
 end
 
+# Psych treats a signed exponent after a bare dot as a malformed float,
+# not a string. This is a valid encrypted String but not loadable Rails YAML.
+%w[.e+5 +.e-4 -.E+2].each do |scalar|
+  RailsFixture.with_credentials("token: #{scalar}\n", raw: true) do |config, path, key_path|
+    begin
+      config.config
+      abort "Rails unexpectedly accepted the malformed float"
+    rescue ArgumentError
+      check(path, key_path, "unsupported_yaml")
+    end
+  end
+end
+
+%w[0x_ 0b_ +0b__ -0x, +0_].each do |scalar|
+  RailsFixture.with_credentials("token: #{scalar}\n", raw: true) do |config, path, key_path|
+    outcome = begin
+      config.config.fetch(:token)
+    rescue ArgumentError
+      :integer_conversion_failed
+    end
+    expected = if Gem::Version.new(Psych::VERSION) < Gem::Version.new("5.2.0")
+      scalar == "+0_" ? 0 : :integer_conversion_failed
+    else
+      scalar
+    end
+    abort "Unexpected Psych interpretation of legacy integer spelling" unless outcome == expected
+    check(path, key_path, "unsupported_yaml")
+  end
+end
+
 {
   "secret: [broken" => "invalid_yaml",
   "[array, root]" => "unsupported_yaml",
   "secret: !ruby/object:Example {}" => "unsupported_yaml",
   "secret: !!binary YQ==" => "unsupported_yaml",
   "secret: 2026-10-15" => "unsupported_yaml",
+  "secret: 2024-02-29" => "unsupported_yaml",
+  "secret: 2026-02-30T00:00:00Z" => "unsupported_yaml",
+  "secret: 2026-01-01T00:00:00+1" => "unsupported_yaml",
+  "secret: 2026-01-01\t00:00:00Z" => "unsupported_yaml",
   "secret: 12:34" => "unsupported_yaml",
   "secret: \xff".b => "invalid_yaml",
   "secret: &value 1\ncopy: *value" => "unsupported_yaml",

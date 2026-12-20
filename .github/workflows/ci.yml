@@ -68,10 +68,12 @@ jobs:
           - rails: '7.0'
             requirement: '~> 7.0.8'
             ruby: '3.2'
+            psych: '5.1.2'
             cli: '0'
     env:
       BUNDLE_GEMFILE: test/interop/Gemfile
       ACTIVE_SUPPORT_VERSION: ${{ matrix.requirement }}
+      PSYCH_VERSION: ${{ matrix.psych }}
       TEST_RAILS_CLI: ${{ matrix.cli }}
       MIX_ENV: test
     steps:

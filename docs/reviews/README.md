@@ -1,0 +1,14 @@
+# Independent release-candidate reviews
+
+These are the saved reports from fresh read-only reviewers. They concern synthetic test data only and describe the revisions the reviewers saw; a reported `BLOCK` is a historical finding, not a verdict on the later fixes.
+
+| Report | Disposition and verification |
+| --- | --- |
+| [01 — Read compatibility](01-read-compatibility.md) | Fixed dependency setup, documented configuration timing and dangling links, improved Psych scalar parity, and redacted key assertions in `c6cc175` and `830d13e`. The clean-checkout verification script and hosted matrix cover these behaviors. |
+| [02 — File safety](02-file-safety.md) | Addressed destination aliases, lock cleanup, editor environment isolation, and leak-scanner error handling in `742a942` and `7523937`. Documented atomic visibility versus power-loss durability and the external-writer race; interruption and refusal cases are in `test/interop/cli_cases.rb`. |
+| [03 — API and release](03-api-and-release.md) | Added lookup-path validation, editor environment isolation, controlled release leak scans and clearer migration/CLI instructions in `742a942`. |
+| [04 — Follow-up](04-follow-up.md) | Confirmed the earlier corrections and found a remaining filesystem alias edge. That edge was fixed in `7523937`. |
+| [05 — Final alias review](05-final-alias-review.md) | Confirmed closure of the alias findings and the Rails 7.0 negative-fixture approach. The complete hosted matrix passed. |
+| [06 — YAML scalar parity](06-yaml-scalar-parity.md) | Confirmed the fixes for impossible dates and malformed exponent forms; identified separators-only base prefixes as an older-Psych conversion failure. The new oracle exercises Psych 5.1.2 and current Psych, and the CLI test verifies that rejecting these forms preserves the Rails-readable ciphertext. |
+
+The code and reproducible proof are in [IMPLEMENTATION.md](../../IMPLEMENTATION.md). No report represents publication approval.

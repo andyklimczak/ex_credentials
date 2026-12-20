@@ -37,6 +37,13 @@ module RailsFixture
       ratio: 1.e+2
       clock_label: 12:34/status
       date_label: 2026-10-15 backup
+      invalid_date: 2026-02-30
+      date_without_padding: 2026-2-30
+      invalid_leap_day: 2025-02-29
+      invalid_timestamp: 2026-01-01T24:01:00Z
+      invalid_timestamp_without_zone: 2026-01-32 00:00:00
+      exponent_literal: '.e+5'
+      dot_literal: +.
       y: n
     multiline: |
       first line
@@ -77,7 +84,10 @@ if $PROGRAM_NAME == __FILE__
     abort "Rails fixture array mismatch" unless config.dig(:labels) == ["one", "two", { nested: true }]
     abort "Rails scalar resolution mismatch" unless config.dig(:scalars) == {
       number: 1_000, plus: "+", decimal: -0.125, ratio: 100.0,
-      clock_label: "12:34/status", date_label: "2026-10-15 backup", y: "n"
+      clock_label: "12:34/status", date_label: "2026-10-15 backup",
+      invalid_date: "2026-02-30", date_without_padding: "2026-2-30", invalid_leap_day: "2025-02-29",
+      invalid_timestamp: "2026-01-01T24:01:00Z", invalid_timestamp_without_zone: "2026-01-32 00:00:00",
+      exponent_literal: ".e+5", dot_literal: "+.", y: "n"
     }
     puts "ActiveSupport #{ActiveSupport::VERSION::STRING} synthetic fixture passed (Ruby only)"
   end
