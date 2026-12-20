@@ -16,7 +16,7 @@ jobs:
           - elixir: '1.20'
             otp: '29'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: erlef/setup-beam@v1
@@ -32,7 +32,7 @@ jobs:
     env:
       BUNDLE_GEMFILE: test/interop/Gemfile
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: ruby/setup-ruby@v1
