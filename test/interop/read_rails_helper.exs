@@ -46,6 +46,26 @@ case {kind, ExCredentials.load(opts)} do
   {"empty", {:ok, data}} when data == %{} ->
     :ok
 
+  {"unicode_lines", {:ok, data}} ->
+    expected = %{
+      "one" => "alpha",
+      "two" => "beta",
+      "three" => "gamma",
+      "quoted" => "left\u2028right",
+      "block" => "first\u2029second\u2029",
+      "escaped" => "left\dright"
+    }
+
+    unless data === expected, do: raise("Rails Unicode fixture values differ")
+
+    with {:ok, raw} <- ExCredentials.read(opts),
+         expected_digest <- IO.binread(:stdio, :eof) |> String.trim(),
+         ^expected_digest <- :crypto.hash(:sha256, raw) |> Base.encode16(case: :lower) do
+      :ok
+    else
+      _ -> raise "Rails Unicode fixture bytes differ"
+    end
+
   {"unsupported_yaml", {:error, :unsupported_yaml}} ->
     :ok
 

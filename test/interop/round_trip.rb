@@ -31,6 +31,28 @@ end
   end
 end
 
+# Check libyaml's character stream rules against an independent Rails reader.
+unicode = "one: alpha\u2028two: beta\u2029three: gamma\u0085quoted: \"left\u2028  right\"\nblock: |\u2029  first\u2029  second\u2029escaped: \"left\\x7fright\"\n"
+RailsFixture.with_credentials(unicode) do |config, path, key_path|
+  expected = { one: "alpha", two: "beta", three: "gamma", quoted: "left\u2028right",
+    block: "first\u2029second\u2029", escaped: "left\u007fright" }
+  abort "Rails Unicode break handling differs" unless config.config == expected
+  check(path, key_path, "unicode_lines", unicode.b)
+end
+
+["%YAML 1.3\n---\nvalid: looking\n", "token: \"left\u007fright\"\n", "token: \"left\u0080right\"\n"].each do |text|
+  RailsFixture.with_credentials(text, raw: true) do |config, path, key_path|
+    rejected = begin
+      config.config
+      false
+    rescue StandardError => error
+      error.is_a?(Psych::SyntaxError) || error.class.name == "ActiveSupport::EncryptedConfiguration::InvalidContentError"
+    end
+    abort "Expected Rails to reject invalid YAML syntax" unless rejected
+    check(path, key_path, "invalid_yaml")
+  end
+end
+
 # Psych treats a signed exponent after a bare dot as a malformed float,
 # not a string. This is a valid encrypted String but not loadable Rails YAML.
 %w[.e+5 +.e-4 -.E+2].each do |scalar|

@@ -12,6 +12,7 @@ export ACTIVE_SUPPORT_VERSION="${ACTIVE_SUPPORT_VERSION:-~> 8.1.0}"
 
 elixir --version
 ruby --version
+printf 'libyaml '; pkg-config --modversion yaml-0.1
 mix deps.get
 mix format --check-formatted
 MIX_ENV=test mix compile --warnings-as-errors

@@ -13,8 +13,8 @@ fi
 tar -xOf "$work/package.tar" contents.tar.gz > "$work/contents.tar.gz"
 tar -tzf "$work/contents.tar.gz" | LC_ALL=C sort > "$work/actual"
 {
-  printf '%s\n' CHANGELOG.md CONTRIBUTING.md LICENSE README.md SECURITY.md mix.exs
-  # The only source in a package is tracked Elixir source under lib/.
+  printf '%s\n' CHANGELOG.md CONTRIBUTING.md LICENSE Makefile README.md SECURITY.md mix.exs c_src/yaml_events.c
+  # Only tracked Elixir source belongs under lib/.
   git ls-files -z -- lib | while IFS= read -r -d '' path; do
     case "$path" in
       *.ex) printf '%s\n' "$path" ;;
@@ -27,7 +27,7 @@ if ! cmp -s "$work/actual" "$work/expected"; then
   exit 1
 fi
 tar -xOf "$work/package.tar" metadata.config > "$work/metadata"
-if ! grep -q '<<"yamerl">>' "$work/metadata" || grep -q '<<"ex_doc">>' "$work/metadata"; then
+if ! grep -q '<<"elixir_make">>' "$work/metadata" || grep -q '<<"ex_doc">>\|<<"yamerl">>' "$work/metadata"; then
   printf '%s\n' 'unexpected Hex package dependencies' >&2
   exit 1
 fi

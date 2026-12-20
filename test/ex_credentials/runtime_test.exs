@@ -188,18 +188,15 @@ defmodule ExCredentials.RuntimeTest do
     refute leaked_path?, "error must not expose lookup input"
   end
 
-  test "refuses to run application-wide YAML extension constructors" do
-    previous = Application.fetch_env(:yamerl, :node_mods)
-
-    on_exit(fn ->
-      case previous do
-        {:ok, value} -> Application.put_env(:yamerl, :node_mods, value)
-        :error -> Application.delete_env(:yamerl, :node_mods)
-      end
-    end)
-
-    Application.put_env(:yamerl, :node_mods, [SyntheticTestConstructor])
-    assert_result(ExCredentials.load(), {:error, :yaml_extensions_configured})
+  test "refuses YAML aliases, custom tags, and collections beyond the depth limit", ctx do
+    for text <- [
+          "a: &x 1\nb: *x\n",
+          "a: !custom scalar\n",
+          "a: " <> String.duplicate("[", 64) <> "0" <> String.duplicate("]", 64)
+        ] do
+      File.write!(ctx.encrypted_path, RailsFormat.encrypt(text, ctx.key))
+      assert_result(ExCredentials.load(), {:error, :unsupported_yaml})
+    end
   end
 
   defp assert_result(actual, expected) do

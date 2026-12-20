@@ -48,8 +48,9 @@ defmodule ExCredentials.Error do
   def message(%__MODULE__{reason: :unsupported_yaml}),
     do: "unsupported YAML; use one mapping with unique string keys and plain data values"
 
-  def message(%__MODULE__{reason: :yaml_extensions_configured}),
-    do: "ExCredentials cannot parse YAML while custom yamerl constructors are configured"
+  def message(%__MODULE__{reason: :yaml_parser_unavailable}),
+    do:
+      "could not load the credentials YAML parser; check that the libyaml runtime library is installed"
 
   def message(%__MODULE__{reason: :invalid_options}),
     do: "invalid credentials options; check paths and environment name"

@@ -74,13 +74,13 @@ Dir.mktmpdir("ex-credentials-cli-") do |dir|
   abort "No-op edited ciphertext" unless File.binread(shared_content) == rails_ciphertext
 
   # Include an LF-free final line and Unicode to check literal byte preservation.
-  changed = (RailsFixture::YAML_TEXT + "# keep this last comment ☃\nproof: #{marker}").b
+  changed = (RailsFixture::YAML_TEXT + "# keep this last comment ☃\nproof: #{marker}\u2028extra: kept").b
   File.binwrite(input, changed)
   mix_credentials("edit", dir, env: child_env.merge("VISUAL" => editor(dir, "replace", input), "EDITOR" => "missing-editor"), redact: [marker, original_key.strip])
   read_by_rails = reference(shared_content, shared_key)
-  abort "Rails did not read exact edited bytes" unless read_by_rails.read.b == changed && read_by_rails.config[:proof] == marker
+  abort "Rails did not read exact edited bytes and values" unless read_by_rails.read.b == changed && read_by_rails.config[:proof] == marker && read_by_rails.config[:extra] == "kept"
   shown = mix_credentials("show", dir, env: child_env)
-  abort "Mix show changed plaintext bytes" unless shown == changed
+  abort "Mix show changed plaintext bytes or mixed in build output" unless shown == changed
   mix_credentials("validate", dir, env: child_env, redact: [marker, original_key.strip])
 
   # Rails edits through its actual ActiveSupport editor pathway, not Elixir.
@@ -91,6 +91,12 @@ Dir.mktmpdir("ex-credentials-cli-") do |dir|
 
   File.binwrite(input, "#{marker}: [unclosed")
   mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "write", input)), failure: "valid UTF-8 YAML", redact: [marker])
+  ["%YAML 1.3\n---\n#{marker}: value\n", "#{marker}: \"left\u007fright\"\n"].each do |text|
+    File.binwrite(input, text)
+    mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "write", input)), failure: "valid UTF-8 YAML", redact: [marker])
+    abort "Invalid YAML syntax replaced ciphertext" unless File.binread(shared_content) == saved
+    abort "Rails cannot reopen credentials after a rejected edit" unless reference(shared_content, shared_key).config[:region] == "local"
+  end
   %w[.e+5 0x_ 0b_ +0_].each do |scalar|
     File.binwrite(input, "#{marker}: #{scalar}\n")
     mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "write", input)), failure: "unsupported YAML", redact: [marker])

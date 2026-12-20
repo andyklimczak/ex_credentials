@@ -8,6 +8,7 @@ repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work/project"/{config,lib} "$work/runtime" "$work/bin" "$work/home" "$work/runtime-tmp" "$work/editor-tmp"
+build="$work/build with spaces"
 
 # A deliberately restricted runtime PATH: no Ruby, Mix or external Erlang/Elixir.
 for command in sh cat cp cut date dirname basename env grep head id mkdir readlink rm sed sort tr uname whoami; do
@@ -49,7 +50,7 @@ defmodule ReleaseSmoke do
     actual = :crypto.hash(:sha256, value) |> Base.encode16(case: :lower)
 
     if actual != System.fetch_env!("EXPECTED_DIGEST") or Code.ensure_loaded?(Mix) or
-         not is_nil(System.find_executable("ruby")) or not is_nil(System.find_executable("mix")) do
+         Enum.any?(["ruby", "mix", "cc", "make", "pkg-config"], &System.find_executable/1) do
       raise "release runtime verification failed"
     end
 
@@ -61,7 +62,7 @@ defmodule ReleaseSmoke do
 end
 ELIXIR
 
-(cd "$work/project" && MIX_ENV=prod mix deps.get && MIX_ENV=prod mix release --overwrite)
+(cd "$work/project" && export MIX_ENV=prod MIX_BUILD_PATH="$build" && mix deps.get && mix release --overwrite)
 
 # Generate the credentials after the release is built. A different shared
 # document makes an incorrect path selection detectable at app startup.
@@ -88,7 +89,7 @@ chmod 700 "$work/editor"
   mix credentials.edit --root "$work/runtime" --environment production
   rm -f -- "$SYNTHETIC_INPUT"
 )
-release="$work/project/_build/prod/rel/release_smoke/bin/release_smoke"
+release="$build/rel/release_smoke/bin/release_smoke"
 
 boot() (
   cd "$work/runtime"
@@ -127,7 +128,7 @@ if ! scan_for_markers "$work/planted-marker"; then
   printf '%s\n' 'leak scanner missed the positive control' >&2
   exit 1
 fi
-scan_roots=("$work/project/_build" "$work/runtime" "$work/home" "$work/runtime-tmp" "$work/editor-tmp" "$work"/*.log)
+scan_roots=("$build" "$work/runtime" "$work/home" "$work/runtime-tmp" "$work/editor-tmp" "$work"/*.log)
 if scan_for_markers "${scan_roots[@]}"; then
   printf '%s\n' 'synthetic master key or plaintext found in release output' >&2
   exit 1

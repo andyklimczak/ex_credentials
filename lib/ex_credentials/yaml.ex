@@ -1,13 +1,7 @@
 defmodule ExCredentials.YAML do
   @moduledoc false
 
-  @max_depth 64
-  @options [
-    schema: :failsafe,
-    detailed_constr: true,
-    str_node_as_binary: true,
-    keep_duplicate_keys: true
-  ]
+  alias ExCredentials.YAML.Native
 
   @timestamp ~r/\A-?\d{4}-(?<month>\d{1,2})-(?<day>\d{1,2})(?<separator>[Tt]|[ \t]+)(?<hour>\d{1,2}):(?<minute>\d\d):(?<second>\d\d)(?:\.\d*)?(?:[ \t]*(?<zone>Z|[+-]\d{1,2}:?(?:\d\d)?))?\z/
   @offset ~r/\A[+-](?<hour>\d{1,2}):?(?<minute>\d{1,2})?\z/
@@ -29,90 +23,33 @@ defmodule ExCredentials.YAML do
     cond do
       byte_size(text) > ExCredentials.RailsFormat.max_yaml_bytes() -> {:error, :file_too_large}
       not String.valid?(text) -> {:error, :invalid_yaml}
-      # yamerl merges application-wide custom constructors into every schema.
-      # Reject such configuration instead of dispatching to custom code.
-      Application.get_env(:yamerl, :node_mods, []) != [] -> {:error, :yaml_extensions_configured}
-      true -> parse_utf8(text)
+      true -> decode(text)
     end
   end
 
-  defp parse_utf8(text) do
-    # Let yamerl parse YAML syntax. Resolve plain scalars ourselves rather
-    # than silently substituting YAML 1.2 or yamerl's YAML 1.1 for Psych's
-    # resolution rules. Reject aliases and unsafe types before construction.
-    tokens = :yamerl_parser.string(text, token_fun: token_validator(0, 0, %{}))
-    overrides = :yamerl_parser.get_token_fun(tokens).(:overrides)
+  defp decode(text) do
+    # libyaml recognizes document syntax; resolve only the supported data types.
+    with {:module, Native} <- Code.ensure_loaded(Native),
+         {:ok, events} <- Native.events(text) do
+      case events do
+        [] ->
+          {:ok, %{}}
 
-    case :yamerl_constr.string(text, @options) do
-      [] ->
-        {:ok, %{}}
-
-      [yamerl_doc: node] ->
-        case convert(node, overrides) do
-          nil -> {:ok, %{}}
-          map when is_map(map) -> {:ok, map}
-          _ -> unsupported!()
-        end
-
-      _ ->
-        unsupported!()
+        [_ | _] ->
+          case parse_node(events) do
+            {nil, []} -> {:ok, %{}}
+            {map, []} when is_map(map) -> {:ok, map}
+            _ -> unsupported!()
+          end
+      end
+    else
+      {:error, reason} when reason in [:invalid_yaml, :unsupported_yaml] -> {:error, reason}
+      _ -> {:error, :yaml_parser_unavailable}
     end
   catch
     :throw, :unsupported_yaml -> {:error, :unsupported_yaml}
-    # Parser errors may embed the token or source bytes.
+    # Parser errors may embed source bytes; do not propagate them.
     _, _ -> {:error, :invalid_yaml}
-  end
-
-  defp token_validator(depth, docs, overrides) do
-    fn
-      :overrides ->
-        overrides
-
-      {:yamerl_doc_start, _, _, _, _} when docs == 0 ->
-        {:ok, token_validator(depth, 1, overrides)}
-
-      {:yamerl_doc_start, _, _, _, _} ->
-        unsupported!()
-
-      {:yamerl_anchor, _, _, _} ->
-        unsupported!()
-
-      {:yamerl_alias, _, _, _} ->
-        unsupported!()
-
-      {:yamerl_tag_directive, _, _, _, _} ->
-        unsupported!()
-
-      {:yamerl_collection_start, _, _, _, _, _} when depth >= @max_depth ->
-        unsupported!()
-
-      {:yamerl_collection_start, _, _, {:yamerl_tag, _, _, {:non_specific, _}}, _, _} ->
-        {:ok, token_validator(depth + 1, docs, overrides)}
-
-      {:yamerl_collection_start, _, _, _, _, _} ->
-        unsupported!()
-
-      {:yamerl_collection_end, _, _, _, _} ->
-        {:ok, token_validator(depth - 1, docs, overrides)}
-
-      {:yamerl_scalar, line, column, {:yamerl_tag, _, _, {:non_specific, _}}, _, :plain, chars} ->
-        case resolve_plain(List.to_string(chars)) do
-          value when is_binary(value) -> :ok
-          value -> {:ok, token_validator(depth, docs, Map.put(overrides, {line, column}, value))}
-        end
-
-      {:yamerl_scalar, _, _, {:yamerl_tag, _, _, {:non_specific, _}}, _, _, _} ->
-        :ok
-
-      {:yamerl_scalar, _, _, {:yamerl_tag, _, _, ~c"tag:yaml.org,2002:str"}, _, _, _} ->
-        :ok
-
-      {:yamerl_scalar, _, _, _, _, _, _} ->
-        unsupported!()
-
-      _ ->
-        :ok
-    end
   end
 
   defp resolve_plain(value) do
@@ -218,20 +155,27 @@ defmodule ExCredentials.YAML do
 
   defp clean_number(value), do: String.replace(value, [",", "_"], "")
 
-  defp convert({:yamerl_map, _, _, _, pairs}, overrides) do
-    Enum.reduce(pairs, %{}, fn {key_node, value}, map ->
-      key = convert(key_node, overrides)
-      if not is_binary(key) or key == "<<" or Map.has_key?(map, key), do: unsupported!()
-      Map.put(map, key, convert(value, overrides))
-    end)
+  defp parse_node([{:plain, scalar} | rest]), do: {resolve_plain(scalar), rest}
+  defp parse_node([{:string, scalar} | rest]), do: {scalar, rest}
+  defp parse_node([:mapping | rest]), do: parse_mapping(rest, %{})
+  defp parse_node([:sequence | rest]), do: parse_sequence(rest, [])
+  defp parse_node(_), do: unsupported!()
+
+  defp parse_mapping([:end_mapping | rest], mapping), do: {mapping, rest}
+
+  defp parse_mapping(events, mapping) do
+    {key, rest} = parse_node(events)
+    if not is_binary(key) or key == "<<" or Map.has_key?(mapping, key), do: unsupported!()
+    {value, rest} = parse_node(rest)
+    parse_mapping(rest, Map.put(mapping, key, value))
   end
 
-  defp convert({:yamerl_seq, _, _, _, items, _}, overrides),
-    do: Enum.map(items, &convert(&1, overrides))
+  defp parse_sequence([:end_sequence | rest], values), do: {Enum.reverse(values), rest}
 
-  defp convert({:yamerl_str, _, _, [line: line, column: column], value}, overrides),
-    do: Map.get(overrides, {line, column}, value)
+  defp parse_sequence(events, values) do
+    {value, rest} = parse_node(events)
+    parse_sequence(rest, [value | values])
+  end
 
-  defp convert(_, _), do: unsupported!()
   defp unsupported!, do: throw(:unsupported_yaml)
 end

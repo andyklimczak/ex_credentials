@@ -6,6 +6,8 @@ Encrypted YAML credentials for Elixir and Phoenix. Create credentials for a new 
 
 ## Install
 
+Install a C compiler, Make, `pkg-config`, libyaml development headers, and the Erlang/OTP headers (`erl_nif.h`). On Debian/Ubuntu, install `build-essential pkg-config libyaml-dev` and, if your OTP installation packages its headers separately, `erlang-dev` for the matching OTP version. ExCredentials uses libyaml, the syntax parser used by Ruby's Psych, without depending on Ruby. Linux is verified in CI. A macOS build path is provided for Xcode command line tools and `brew install libyaml pkg-config`, but is not verified in CI.
+
 For candidate testing, add the Git dependency to `mix.exs` (pin `:ref` for a reproducible build):
 
 ```elixir
@@ -71,11 +73,11 @@ mix credentials.show -e development
 
 All four commands accept `--environment` (`-e`), `--root`, `--content-path` and `--key-path`. With an environment selected, `init` and `edit` target the environment-specific paths directly; `show` and `validate` perform the same fallback as runtime. `edit` requires an existing file; use `init` first if needed. `VISUAL` takes precedence over `EDITOR`. Use an editor that waits until the file is saved and closed. For paths with spaces, quote individual arguments in the editor command. Shell expansion is not performed. When `init` generates both files in the same directory, use distinct ASCII filenames made of letters, digits, dots, dashes and underscores; start and end with a non-dot character.
 
-`validate` reports status, not values. **`show` writes plaintext**, even if redirected; never run it on application credentials in CI, recorded sessions, shared terminals, or bug reports. Editing preserves the bytes saved by your editor, including comments and final newlines. An unchanged edit does not touch the original ciphertext. Nonzero editor exits and invalid YAML are not saved. CLI editing is supported on POSIX systems with a shell and a filesystem that supports hard links and atomic same-filesystem rename.
+`validate` reports status, not values. **`show` writes plaintext**, even if redirected; never run it on application credentials in CI, recorded sessions, shared terminals, or bug reports. Mix can print build progress before the task on an uncompiled project; run `mix compile` first if you need a byte-exact stdout stream. Editing preserves the bytes saved by your editor, including comments and final newlines. An unchanged edit does not touch the original ciphertext. Nonzero editor exits and invalid YAML are not saved. CLI editing is supported on POSIX systems with a shell and a filesystem that supports hard links and atomic same-filesystem rename.
 
 ## Deploy an Elixir release
 
-Build with `MIX_ENV=prod mix release` without credentials or keys. At runtime, mount or deploy the encrypted file under the release process's working directory (e.g. `/srv/my_app/config/credentials/production.yml.enc` when the working directory is `/srv/my_app`), or specify a `:root`/`:content_path`. Inject the key separately via `EX_CREDENTIALS_MASTER_KEY` or mount a restricted key file outside the release. The release can read credentials during `config/runtime.exs` before your app starts. Neither Ruby nor Mix is needed to run it.
+Build with `MIX_ENV=prod mix release` without credentials or keys. At runtime, mount or deploy the encrypted file under the release process's working directory (e.g. `/srv/my_app/config/credentials/production.yml.enc` when the working directory is `/srv/my_app`), or specify a `:root`/`:content_path`. Inject the key separately via `EX_CREDENTIALS_MASTER_KEY` or mount a restricted key file outside the release. The release can read credentials during `config/runtime.exs` before your app starts. Neither Ruby nor Mix is needed to run it. Install the libyaml shared library in the runtime image (for example, `libyaml-0-2` on Debian/Ubuntu); the compiler, headers and `pkg-config` are only needed to build.
 
 Do not embed secrets in `config/config.exs`, BEAM files, images, command arguments or logs. Restrict access to the VM process, environment, runtime configuration and crash dumps. For details, see [Security](SECURITY.md).
 
@@ -91,7 +93,7 @@ Do not embed secrets in `config/config.exs`, BEAM files, images, command argumen
 
 The [CI matrix](https://github.com/andyklimczak/ex_credentials/blob/master/.github/workflows/ci.yml) verifies Elixir 1.19/1.20 on compatible OTP 27–29 pairs. The [verified baseline](https://github.com/andyklimczak/ex_credentials/actions/runs/50589657480) passed against ActiveSupport 7.0.10, 7.1.6, 7.2.4, 8.0.5.2 and 8.1.4.1, plus the full Rails 8.1.4.1 CLI. This is a credentials-format claim, not a claim that older Rails series are still maintained. Other versions are not verified.
 
-With Elixir, Hex, rebar3, Ruby and Bundler installed, run `bash scripts/verify` for formatting, strict compile, tests, both directions of interoperability, release boot, documentation and a local package inspection. The Ruby reference reports its exact versions. All verification uses disposable generated data; never substitute application credentials. See [Contributing](CONTRIBUTING.md).
+With the build prerequisites above, Elixir, Hex, Ruby and Bundler installed, run `bash scripts/verify` for formatting, strict compile, tests, both directions of interoperability, release boot, documentation and a local package inspection. The Ruby reference reports its exact versions. All verification uses disposable generated data; never substitute application credentials. See [Contributing](CONTRIBUTING.md).
 
 ## License
 

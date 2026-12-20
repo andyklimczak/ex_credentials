@@ -8,11 +8,17 @@ defmodule ExCredentials.MixProject do
       app: :ex_credentials,
       version: "0.1.0",
       elixir: "~> 1.19",
-      deps: [{:yamerl, "~> 0.10.0"}, {:ex_doc, "~> 0.40.5", only: :dev, runtime: false}],
+      compilers: [:elixir_make] ++ Mix.compilers(),
+      make_clean: ["clean"],
+      deps: [
+        {:elixir_make, "~> 0.10.1", runtime: false},
+        {:ex_doc, "~> 0.40.5", only: :dev, runtime: false}
+      ],
       description:
         "Encrypted YAML credentials for Elixir with bidirectional Rails compatibility.",
       package: [
-        files: ~w(lib mix.exs README.md LICENSE CHANGELOG.md CONTRIBUTING.md SECURITY.md),
+        files:
+          ~w(lib c_src Makefile mix.exs README.md LICENSE CHANGELOG.md CONTRIBUTING.md SECURITY.md),
         licenses: ["MIT"],
         links: %{"GitHub" => @source_url}
       ],
