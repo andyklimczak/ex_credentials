@@ -53,6 +53,15 @@ end
   end
 end
 
+# Psych's line-oriented regexes can resolve a short folded plain scalar to a
+# keyword even when it has other text. Refuse those ambiguous forms.
+{"yeſ" => true, "on" => true, "oﬀ" => false}.each do |keyword, expected|
+  RailsFixture.with_credentials("token: #{keyword}\n\n  n\n") do |config, path, key_path|
+    abort "Unexpected Psych folded keyword interpretation" unless config.config.fetch(:token) == expected
+    check(path, key_path, "unsupported_yaml")
+  end
+end
+
 # Psych treats a signed exponent after a bare dot as a malformed float,
 # not a string. This is a valid encrypted String but not loadable Rails YAML.
 %w[.e+5 +.e-4 -.E+2].each do |scalar|

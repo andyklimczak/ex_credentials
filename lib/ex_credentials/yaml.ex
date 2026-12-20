@@ -53,9 +53,18 @@ defmodule ExCredentials.YAML do
   end
 
   defp resolve_plain(value) do
-    # Psych resolves these plain keywords with Unicode case-insensitive regexes
-    # (e.g. U+017F folds to `s` and U+FB00 folds to `ff`). Match the complete
-    # folded keyword only; quoted text is never passed to this resolver.
+    # Psych uses line-anchored regexes for short, folded plain scalars. Refuse
+    # the ambiguous multi-line spellings rather than treat a Rails flag as text.
+    # Quoted and block strings are never passed to this resolver.
+    if byte_size(value) in 2..20 and String.contains?(value, "\n") and
+         length(String.codepoints(value)) <= 5 and
+         Regex.match?(~r/\A[ytonf~]/iu, value) and
+         Enum.any?(:binary.split(value, "\n", [:global]), &keyword_line?/1) do
+      unsupported!()
+    end
+
+    # Psych matches complete plain keywords using Unicode case insensitive
+    # regexes (e.g. U+017F folds to `s` and U+FB00 folds to `ff`).
     case :string.casefold(value) do
       null when null in ["", "~", "null"] -> nil
       truth when truth in ["yes", "true", "on"] -> true
@@ -63,6 +72,10 @@ defmodule ExCredentials.YAML do
       special when special in [".nan", ".inf", "+.inf", "-.inf"] -> unsupported!()
       _ -> resolve_number(value)
     end
+  end
+
+  defp keyword_line?(value) do
+    :string.casefold(value) in ["null", "yes", "true", "on", "no", "false", "off"]
   end
 
   defp resolve_number(value) do

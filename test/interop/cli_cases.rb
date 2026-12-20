@@ -105,6 +105,8 @@ Dir.mktmpdir("ex-credentials-cli-") do |dir|
     File.binwrite(input, "#{marker}: #{scalar}\n")
     mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "write", input)), failure: "unsupported YAML", redact: [marker])
   end
+  File.binwrite(input, "#{marker}: yeſ\n\n  n\n")
+  mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "write", input)), failure: "unsupported YAML", redact: [marker])
   abort "Malformed or ambiguous scalar replaced Rails-readable ciphertext" unless File.binread(shared_content) == saved
   abort "Rails cannot reopen credentials after a rejected edit" unless reference(shared_content, shared_key).config[:region] == "local"
   File.binwrite(input, changed)
