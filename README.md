@@ -1,13 +1,13 @@
 # ExCredentials
 
-Use the same encrypted credentials file in Rails and Elixir. No export step, new file format, or Ruby runtime in your Elixir application.
+Store encrypted YAML credentials for any Elixir or Phoenix application. ExCredentials uses the Rails credentials format as its only format. You don't need Rails or Ruby; if you already use Rails, you can reuse its credentials directly.
 
-**Status: initial scaffold. Not published or ready for application secrets.** The examples below show the intended API, not functionality available in this commit. See the [implementation checklist](IMPLEMENTATION.md).
+**Status: in development and not published.** See the [implementation checklist](IMPLEMENTATION.md) for verification and remaining release checks.
 
-## The intended workflow
+## Read credentials at runtime
 
-1. Copy `config/credentials.yml.enc` to the same path in your Elixir project.
-2. Provide its matching `config/master.key` locally or set `RAILS_MASTER_KEY`. Keep the key out of Git and release artifacts. Use separate keys for development and production.
+1. If migrating from Rails, copy `config/credentials.yml.enc` to the same path in your Elixir project. See the Mix commands below for the planned greenfield workflow.
+2. Provide its matching `config/master.key` locally or set `EX_CREDENTIALS_MASTER_KEY`. `RAILS_MASTER_KEY` is an equivalent source for existing Rails setups. If both variables are nonblank they must match; otherwise loading fails without revealing either value. Environment variables take precedence over the key file. Keep keys out of Git and release artifacts. Use separate keys for development and production.
 3. Read configuration at runtime:
 
 ```elixir
@@ -21,11 +21,13 @@ config :my_app, :mail_token, ExCredentials.fetch!([:mail, :token])
 ```
 
 ```elixir
-ExCredentials.fetch([:mail, :token])        # {:ok, value} or :error
+ExCredentials.fetch([:mail, :token])        # {:ok, value}, :error (missing), or {:error, reason}
 ExCredentials.get(["mail", "enabled"], true) # preserves false if configured
 ```
 
-The same workflow should work in a plain Mix project. Phoenix is optional.
+Phoenix is optional. Each call reads the current file; `ExCredentials.load/1` returns a snapshot with string keys. Values assigned into application configuration remain fixed until that configuration is reloaded.
+
+For lookups in `config/runtime.exs`, set path options in `config/config.exs`, or pass them directly to `load/1` in the runtime file. A `config` declaration in `runtime.exs` is not applied until that file finishes evaluating. Relative paths are based on `:root` (the working directory by default), not the Mix environment. With `:environment` selected, `config/credentials/<environment>.yml.enc` and the matching `.key` each take precedence over their shared defaults when present. An invalid file, invalid key or dangling symlink does not trigger fallback. Override either choice explicitly with `:content_path` or `:key_path`.
 
 ## Intended commands
 

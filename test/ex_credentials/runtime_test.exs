@@ -1,0 +1,159 @@
+defmodule ExCredentials.RuntimeTest do
+  use ExUnit.Case, async: false
+
+  alias ExCredentials.{Error, RailsFormat}
+
+  @vars ["EX_CREDENTIALS_MASTER_KEY", "RAILS_MASTER_KEY"]
+  @text "# synthetic\nmail: {enabled: false, address: null}\nregion: common\n"
+
+  setup do
+    previous = Enum.map(@vars, &{&1, System.get_env(&1)})
+    Enum.each(@vars, &System.delete_env/1)
+    saved = Application.fetch_env(:ex_credentials, :credentials)
+
+    root = Path.join(System.tmp_dir!(), "ex-credentials-test-#{unique()}")
+    File.mkdir!(root)
+    File.chmod!(root, 0o700)
+    File.mkdir_p!(Path.join(root, "config/credentials"))
+    Application.put_env(:ex_credentials, :credentials, root: root)
+
+    on_exit(fn ->
+      Enum.each(previous, fn
+        {name, nil} -> System.delete_env(name)
+        {name, value} -> System.put_env(name, value)
+      end)
+
+      case saved do
+        :error -> Application.delete_env(:ex_credentials, :credentials)
+        {:ok, value} -> Application.put_env(:ex_credentials, :credentials, value)
+      end
+
+      File.rm_rf!(root)
+    end)
+
+    key = :crypto.strong_rand_bytes(16)
+    hex = Base.encode16(key, case: :lower)
+    file = Path.join(root, "config/credentials.yml.enc")
+    key_file = Path.join(root, "config/master.key")
+    File.write!(file, RailsFormat.encrypt(@text, key))
+    File.write!(key_file, hex <> "\n")
+    File.chmod!(key_file, 0o600)
+
+    %{root: root, key: key, hex: hex, encrypted_path: file, key_file: key_file}
+  end
+
+  test "fetch, fetch! and get distinguish missing, false, null and loading errors", ctx do
+    assert ExCredentials.fetch([:mail, "enabled"]) == {:ok, false}
+    assert ExCredentials.fetch!(["mail", :address]) == nil
+    assert ExCredentials.get([:mail, "enabled"], true) == false
+    assert ExCredentials.get([:mail, "absent"], :fallback) == :fallback
+    assert ExCredentials.fetch(:absent) == :error
+    assert_raise Error, "credential path was not found", fn -> ExCredentials.fetch!("absent") end
+
+    File.rm!(ctx.encrypted_path)
+    assert ExCredentials.fetch(:region) == {:error, :missing_file}
+
+    assert_raise Error, "encrypted credentials file was not found", fn ->
+      ExCredentials.get(:region, :fallback)
+    end
+  end
+
+  test "configuration is explicit, and calls reload while prior maps remain snapshots", ctx do
+    assert {:ok, data} = ExCredentials.load()
+    File.write!(ctx.encrypted_path, RailsFormat.encrypt("region: changed\n", ctx.key))
+    assert data["region"] == "common"
+    assert ExCredentials.fetch!(:region) == "changed"
+
+    File.rename!(ctx.encrypted_path, Path.join(ctx.root, "custom.enc"))
+    File.rename!(ctx.key_file, Path.join(ctx.root, "custom.key"))
+
+    assert ExCredentials.read(content_path: "custom.enc", key_path: "custom.key") ==
+             {:ok, "region: changed\n"}
+
+    assert ExCredentials.load(environment: "../staging") == {:error, :invalid_options}
+    assert ExCredentials.load(key_path: <<0>>) == {:error, :invalid_options}
+    assert ExCredentials.load(unknown: true) == {:error, :invalid_options}
+  end
+
+  test "chooses environment paths independently and never falls back after failure", ctx do
+    env_file = Path.join(ctx.root, "config/credentials/staging.yml.enc")
+    env_key = Path.join(ctx.root, "config/credentials/staging.key")
+    given = [environment: "staging"]
+    assert ExCredentials.load(given) == ExCredentials.load()
+
+    File.write!(env_file, RailsFormat.encrypt("region: staging\n", ctx.key))
+    assert ExCredentials.load(given) == {:ok, %{"region" => "staging"}}
+
+    wrong = :crypto.strong_rand_bytes(16)
+    File.write!(env_key, Base.encode16(wrong))
+    assert ExCredentials.load(given) == {:error, :authentication_failed}
+
+    File.rm!(env_file)
+    assert ExCredentials.load(given) == {:error, :authentication_failed}
+    File.write!(env_file, RailsFormat.encrypt("region: staging\n", wrong))
+    assert ExCredentials.load(given) == {:ok, %{"region" => "staging"}}
+    File.write!(env_file, "not credentials")
+    assert ExCredentials.load(given) == {:error, :invalid_message}
+
+    assert ExCredentials.load(given ++ [content_path: ctx.encrypted_path, key_path: ctx.key_file]) ==
+             ExCredentials.load()
+  end
+
+  for variable <- @vars do
+    test "#{variable} works independently and takes precedence over a key file", ctx do
+      File.write!(ctx.key_file, "not a key")
+      System.put_env(unquote(variable), ctx.hex)
+      assert ExCredentials.fetch!(:region) == "common"
+      File.rm!(ctx.key_file)
+      assert ExCredentials.fetch!(:region) == "common"
+
+      System.put_env(unquote(variable), "G" <> String.duplicate("0", 31))
+      File.write!(ctx.key_file, ctx.hex)
+      assert ExCredentials.load() == {:error, :invalid_key}
+    end
+  end
+
+  test "matching environment variables are accepted; conflicting values are redacted", ctx do
+    Enum.each(@vars, &System.put_env(&1, ctx.hex))
+    assert ExCredentials.fetch!(:region) == "common"
+    other = :crypto.strong_rand_bytes(16) |> Base.encode16(case: :lower)
+    System.put_env("RAILS_MASTER_KEY", other)
+    assert ExCredentials.fetch(:region) == {:error, :conflicting_key_sources}
+
+    error = assert_raise Error, fn -> ExCredentials.fetch!(:region) end
+    message = Exception.message(error)
+    assert message =~ "EX_CREDENTIALS_MASTER_KEY and RAILS_MASTER_KEY"
+    assert message =~ "disagree"
+    leaked? = String.contains?(message, [ctx.hex, other])
+    refute leaked?, "error must not expose either key"
+  end
+
+  test "missing and blank sources fall back to the key file, not the reverse", ctx do
+    assert ExCredentials.fetch!(:region) == "common"
+    System.put_env("EX_CREDENTIALS_MASTER_KEY", " \t\n")
+    System.put_env("RAILS_MASTER_KEY", "")
+    assert ExCredentials.fetch!(:region) == "common"
+    File.rm!(ctx.key_file)
+    assert ExCredentials.load() == {:error, :missing_key}
+    System.put_env("RAILS_MASTER_KEY", ctx.hex)
+    assert ExCredentials.fetch!(:region) == "common"
+    System.put_env("RAILS_MASTER_KEY", "")
+    System.put_env("EX_CREDENTIALS_MASTER_KEY", ctx.hex)
+    assert ExCredentials.fetch!(:region) == "common"
+  end
+
+  test "malformed credentials and absent paths never appear in error text", ctx do
+    marker = "synthetic-#{unique()}"
+    File.write!(ctx.encrypted_path, RailsFormat.encrypt("#{marker}: [broken", ctx.key))
+    err = assert_raise Error, fn -> ExCredentials.fetch!(marker) end
+    assert err.reason == :invalid_yaml
+    leaked_yaml? = String.contains?(Exception.message(err), marker)
+    refute leaked_yaml?, "error must not expose YAML"
+    File.write!(ctx.encrypted_path, RailsFormat.encrypt("ok: true", ctx.key))
+    err = assert_raise Error, fn -> ExCredentials.fetch!(marker) end
+    leaked_path? = String.contains?(Exception.message(err), marker)
+    refute leaked_path?, "error must not expose lookup input"
+  end
+
+  defp unique, do: Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
+end

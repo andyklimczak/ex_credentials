@@ -23,6 +23,8 @@ jobs:
         with:
           elixir-version: ${{ matrix.elixir }}
           otp-version: ${{ matrix.otp }}
+      - run: mix local.hex --force && mix local.rebar --force
+      - run: mix deps.get
       - run: mix format --check-formatted
       - run: MIX_ENV=test mix compile --warnings-as-errors
       - run: mix test --warnings-as-errors

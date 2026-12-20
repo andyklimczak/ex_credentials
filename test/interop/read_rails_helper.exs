@@ -1,0 +1,61 @@
+# Executed by the Ruby oracle while its disposable fixture is live.
+[path, key_path, kind] = System.argv()
+opts = [content_path: path, key_path: key_path]
+
+case {kind, ExCredentials.load(opts)} do
+  {"rich", {:ok, data}} ->
+    expected = %{
+      "region" => "local",
+      "mail" => %{"enabled" => false, "address" => nil, "token" => "synthetic: café ☕"},
+      "labels" => ["one", "two", %{"nested" => true}],
+      "enabled" => true,
+      "quoted" => "false",
+      "scalars" => %{
+        "number" => 1000,
+        "plus" => "+",
+        "decimal" => -0.125,
+        "ratio" => 100.0,
+        "clock_label" => "12:34/status",
+        "date_label" => "2026-10-15 backup",
+        "y" => "n"
+      },
+      "multiline" => "first line\nsecond line\n",
+      "long" => String.duplicate("café", 80)
+    }
+
+    unless data === expected, do: raise("Rails fixture values differ")
+
+    # Compare the actual bytes without printing the plaintext on failure.
+    expected_digest = IO.binread(:stdio, :eof) |> String.trim()
+
+    with {:ok, raw} <- ExCredentials.read(opts),
+         ^expected_digest <- :crypto.hash(:sha256, raw) |> Base.encode16(case: :lower) do
+      :ok
+    else
+      _ -> raise "Rails fixture bytes differ"
+    end
+
+  {"empty", {:ok, data}} when data == %{} ->
+    :ok
+
+  {"unsupported_yaml", {:error, :unsupported_yaml}} ->
+    :ok
+
+  {"invalid_yaml", {:error, :invalid_yaml}} ->
+    :ok
+
+  {"unsupported_payload", {:error, :unsupported_payload}} ->
+    :ok
+
+  {"authentication_failed", {:error, :authentication_failed}} ->
+    :ok
+
+  {"invalid_message", {:error, :invalid_message}} ->
+    :ok
+
+  {"missing_key", {:error, :missing_key}} ->
+    :ok
+
+  _ ->
+    raise "unexpected result from authenticated credentials reader"
+end

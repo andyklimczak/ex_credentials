@@ -15,10 +15,24 @@ module RailsFixture
       enabled: false
       address: null
       token: "synthetic: café ☕"
-    labels: [one, two]
+    labels: [one, two, {nested: true}]
+    enabled: YES
+    quoted: 'false'
+    scalars:
+      number: 1,000
+      plus: +
+      decimal: -.125
+      ratio: 1.e+2
+      clock_label: 12:34/status
+      date_label: 2026-10-15 backup
+      y: n
+    multiline: |
+      first line
+      second line
+    long: "#{'café' * 80}"
   YAML
 
-  def self.with_credentials
+  def self.with_credentials(text = YAML_TEXT)
     Dir.mktmpdir("ex-credentials-test-") do |dir|
       path = File.join(dir, "credentials.yml.enc")
       key_path = File.join(dir, "master.key")
@@ -28,7 +42,7 @@ module RailsFixture
       config = ActiveSupport::EncryptedConfiguration.new(
         config_path: path, key_path: key_path, env_key: "", raise_if_missing_key: true
       )
-      config.write(YAML_TEXT)
+      config.write(text)
       yield config, path, key_path
     end
   end
@@ -39,6 +53,12 @@ if $PROGRAM_NAME == __FILE__
     abort "Rails fixture byte mismatch" unless config.read.b == RailsFixture::YAML_TEXT.b
     abort "Rails fixture value mismatch" unless config.dig(:mail, :token) == "synthetic: café ☕"
     abort "Rails fixture boolean mismatch" unless config.dig(:mail, :enabled) == false
+    abort "Rails fixture scalar mismatch" unless config.dig(:enabled) == true && config.dig(:quoted) == "false"
+    abort "Rails fixture array mismatch" unless config.dig(:labels) == ["one", "two", { nested: true }]
+    abort "Rails scalar resolution mismatch" unless config.dig(:scalars) == {
+      number: 1_000, plus: "+", decimal: -0.125, ratio: 100.0,
+      clock_label: "12:34/status", date_label: "2026-10-15 backup", y: "n"
+    }
     puts "ActiveSupport #{ActiveSupport::VERSION::STRING} synthetic fixture passed (Ruby only)"
   end
 end

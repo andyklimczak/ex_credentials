@@ -8,7 +8,7 @@ defmodule ExCredentials.MixProject do
       app: :ex_credentials,
       version: "0.1.0-dev",
       elixir: "~> 1.19",
-      deps: [],
+      deps: [{:yamerl, "~> 0.10"}],
       description: "Read and edit Rails encrypted credentials in Elixir and Phoenix.",
       package: [licenses: ["MIT"], links: %{"GitHub" => @source_url}],
       source_url: @source_url
