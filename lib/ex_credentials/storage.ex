@@ -26,21 +26,38 @@ defmodule ExCredentials.Storage do
   def ensure_parent(path), do: write_result(File.mkdir_p(Path.dirname(path)))
 
   def assert_distinct_entries(first, second) do
-    with {:ok, a} <- entry_identity(first), {:ok, b} <- entry_identity(second) do
-      if a == b, do: {:error, :overlapping_paths}, else: :ok
+    with {:ok, a} <- parent_identity(first), {:ok, b} <- parent_identity(second) do
+      if a == b,
+        do: distinct_portable_names(Path.basename(first), Path.basename(second)),
+        else: :ok
     end
   end
 
-  defp entry_identity(path) do
+  defp parent_identity(path) do
     case File.stat(Path.dirname(path)) do
       {:ok, %{type: :directory, major_device: major, minor_device: minor, inode: inode}} ->
-        # Compare parent identity to detect symlinks or alternate paths to the
-        # same directory. Conservatively reject case and normalization aliases.
-        name = path |> Path.basename() |> String.normalize(:nfd) |> :string.casefold()
-        {:ok, {major, minor, inode, name}}
+        {:ok, {major, minor, inode}}
 
       _ ->
         {:error, :write_failed}
+    end
+  end
+
+  # Parent aliases can be detected by identity, but filenames are interpreted
+  # by the filesystem. Restrict colocated key generation to portable filenames
+  # rather than guessing how it normalizes or ignores Unicode characters.
+  defp distinct_portable_names(first, second) do
+    portable = ~r/\A[A-Za-z0-9_-](?:[A-Za-z0-9_.-]*[A-Za-z0-9_-])?\z/
+
+    cond do
+      not Regex.match?(portable, first) or not Regex.match?(portable, second) ->
+        {:error, :unsafe_destination_name}
+
+      String.downcase(first, :ascii) == String.downcase(second, :ascii) ->
+        {:error, :overlapping_paths}
+
+      true ->
+        :ok
     end
   end
 

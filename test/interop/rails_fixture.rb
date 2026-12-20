@@ -1,8 +1,20 @@
 # frozen_string_literal: true
 
+# Exceptions from a reference implementation may include decrypted YAML.
+# Ensure stack unwinding still cleans every fixture before printing a fixed error.
+at_exit do
+  error = $!
+  if error && !error.is_a?(SystemExit)
+    warn "Unexpected Ruby fixture failure (#{error.class.name})"
+    exit! 1
+  end
+end
+
 require "tmpdir"
 require "logger"
 require "active_support"
+require "active_support/core_ext/hash/keys"
+require "active_support/core_ext/object/blank"
 require "active_support/encrypted_configuration"
 
 # This test helper only ever creates its own disposable files. It never looks
@@ -32,7 +44,7 @@ module RailsFixture
     long: "#{'café' * 80}"
   YAML
 
-  def self.with_credentials(text = YAML_TEXT)
+  def self.with_credentials(text = YAML_TEXT, raw: false)
     Dir.mktmpdir("ex-credentials-test-") do |dir|
       path = File.join(dir, "credentials.yml.enc")
       key_path = File.join(dir, "master.key")
@@ -42,7 +54,15 @@ module RailsFixture
       config = ActiveSupport::EncryptedConfiguration.new(
         config_path: path, key_path: key_path, env_key: "", raise_if_missing_key: true
       )
-      config.write(text)
+      # Some Rails 7 releases parse YAML in EncryptedConfiguration#write.
+      # For negative tests, use the same ActiveSupport encrypted file format
+      # without that preliminary YAML check.
+      writer = if raw
+        ActiveSupport::EncryptedFile.new(content_path: path, key_path: key_path, env_key: "", raise_if_missing_key: true)
+      else
+        config
+      end
+      writer.write(text)
       yield config, path, key_path
     end
   end

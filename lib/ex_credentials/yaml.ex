@@ -24,6 +24,9 @@ defmodule ExCredentials.YAML do
     cond do
       byte_size(text) > ExCredentials.RailsFormat.max_yaml_bytes() -> {:error, :file_too_large}
       not String.valid?(text) -> {:error, :invalid_yaml}
+      # yamerl merges application-wide custom constructors into every schema.
+      # Reject such configuration instead of dispatching to custom code.
+      Application.get_env(:yamerl, :node_mods, []) != [] -> {:error, :yaml_extensions_configured}
       true -> parse_utf8(text)
     end
   end

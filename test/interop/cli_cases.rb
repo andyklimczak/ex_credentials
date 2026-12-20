@@ -24,6 +24,9 @@ Dir.mktmpdir("ex-credentials-cli-") do |dir|
   alias_key = File.join(linked, "shared.enc")
   mix_credentials("init", dir, "--content-path", alias_content, "--key-path", alias_key, env: child_env, failure: "distinct destinations")
   abort "Aliased destinations were populated" unless Dir.empty?(actual)
+  mix_credentials("init", dir, "--content-path", alias_content, "--key-path", File.join(actual, "shared\u00ad.enc"),
+    env: child_env, failure: "use portable ASCII filenames")
+  abort "Rejected destinations were populated" unless Dir.empty?(actual)
 
   mix_credentials("init", dir, env: child_env)
   abort "Mix generated key permissions are unsafe" unless File.stat(shared_key).mode & 0o777 == 0o600

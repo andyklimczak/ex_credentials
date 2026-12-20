@@ -44,7 +44,7 @@ end
   "single: 1\n---\nsecond: 2" => "unsupported_yaml",
   { "secret" => "not a serialized String" } => "unsupported_payload"
 }.each do |text, kind|
-  RailsFixture.with_credentials(text) { |_config, path, key_path| check(path, key_path, kind) }
+  RailsFixture.with_credentials(text, raw: true) { |_config, path, key_path| check(path, key_path, kind) }
 end
 
 puts "ActiveSupport #{ActiveSupport::VERSION::STRING}: Rails-to-Elixir reads and negative controls passed"

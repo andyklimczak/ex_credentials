@@ -48,6 +48,9 @@ defmodule ExCredentials.Error do
   def message(%__MODULE__{reason: :unsupported_yaml}),
     do: "unsupported YAML; use one mapping with unique string keys and plain data values"
 
+  def message(%__MODULE__{reason: :yaml_extensions_configured}),
+    do: "ExCredentials cannot parse YAML while custom yamerl constructors are configured"
+
   def message(%__MODULE__{reason: :invalid_options}),
     do: "invalid credentials options; check paths and environment name"
 
@@ -56,6 +59,10 @@ defmodule ExCredentials.Error do
 
   def message(%__MODULE__{reason: :overlapping_paths}),
     do: "encrypted credentials and the master key must have distinct destinations"
+
+  def message(%__MODULE__{reason: :unsafe_destination_name}),
+    do:
+      "use portable ASCII filenames when creating the master key and credentials in the same directory"
 
   def message(%__MODULE__{reason: :locked}),
     do: "another credentials operation holds the file lock"

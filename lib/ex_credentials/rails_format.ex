@@ -37,18 +37,14 @@ defmodule ExCredentials.RailsFormat do
   end
 
   defp split(envelope) when byte_size(envelope) <= @max_envelope_bytes do
-    case :binary.split(trim_ascii(envelope), "--", [:global]) do
-      [body, iv, auth] ->
-        with {:ok, <<_first, _::binary>> = ciphertext} <- strict_base64(body),
-             {:ok, <<nonce::binary-size(@nonce_size)>>} <- strict_base64(iv),
-             {:ok, <<tag::binary-size(@tag_size)>>} <- strict_base64(auth) do
-          {:ok, ciphertext, nonce, tag}
-        else
-          _ -> {:error, :invalid_message}
-        end
-
-      _ ->
-        {:error, :invalid_message}
+    with [body, rest] <- :binary.split(trim_ascii(envelope), "--"),
+         [<<iv::binary-size(16)>>, <<auth::binary-size(24)>>] <- :binary.split(rest, "--"),
+         {:ok, <<nonce::binary-size(@nonce_size)>>} <- strict_base64(iv),
+         {:ok, <<tag::binary-size(@tag_size)>>} <- strict_base64(auth),
+         {:ok, <<_first, _::binary>> = ciphertext} <- strict_base64(body) do
+      {:ok, ciphertext, nonce, tag}
+    else
+      _ -> {:error, :invalid_message}
     end
   end
 

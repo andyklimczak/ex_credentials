@@ -43,11 +43,11 @@ defmodule ExCredentials.RuntimeTest do
   end
 
   test "fetch, fetch! and get distinguish missing, false, null and loading errors", ctx do
-    assert ExCredentials.fetch([:mail, "enabled"]) == {:ok, false}
-    assert ExCredentials.fetch!(["mail", :address]) == nil
-    assert ExCredentials.get([:mail, "enabled"], true) == false
-    assert ExCredentials.get([:mail, "absent"], :fallback) == :fallback
-    assert ExCredentials.fetch(:absent) == :error
+    assert_result(ExCredentials.fetch([:mail, "enabled"]), {:ok, false})
+    assert_result(ExCredentials.fetch!(["mail", :address]), nil)
+    assert_result(ExCredentials.get([:mail, "enabled"], true), false)
+    assert_result(ExCredentials.get([:mail, "absent"], :fallback), :fallback)
+    assert_result(ExCredentials.fetch(:absent), :error)
     assert_raise Error, "credential path was not found", fn -> ExCredentials.fetch!("absent") end
 
     File.rm!(ctx.encrypted_path)
@@ -59,16 +59,23 @@ defmodule ExCredentials.RuntimeTest do
   end
 
   test "configuration is explicit, and calls reload while prior maps remain snapshots", ctx do
-    assert {:ok, data} = ExCredentials.load()
+    data =
+      case ExCredentials.load() do
+        {:ok, map} -> map
+        _ -> flunk("could not load credentials snapshot")
+      end
+
     File.write!(ctx.encrypted_path, RailsFormat.encrypt("region: changed\n", ctx.key))
-    assert data["region"] == "common"
-    assert ExCredentials.fetch!(:region) == "changed"
+    assert_result(data["region"], "common")
+    assert_result(ExCredentials.fetch!(:region), "changed")
 
     File.rename!(ctx.encrypted_path, Path.join(ctx.root, "custom.enc"))
     File.rename!(ctx.key_file, Path.join(ctx.root, "custom.key"))
 
-    assert ExCredentials.read(content_path: "custom.enc", key_path: "custom.key") ==
-             {:ok, "region: changed\n"}
+    assert_result(
+      ExCredentials.read(content_path: "custom.enc", key_path: "custom.key"),
+      {:ok, "region: changed\n"}
+    )
 
     assert ExCredentials.load(environment: "../staging") == {:error, :invalid_options}
     assert ExCredentials.load(key_path: <<0>>) == {:error, :invalid_options}
@@ -79,10 +86,10 @@ defmodule ExCredentials.RuntimeTest do
     env_file = Path.join(ctx.root, "config/credentials/staging.yml.enc")
     env_key = Path.join(ctx.root, "config/credentials/staging.key")
     given = [environment: "staging"]
-    assert ExCredentials.load(given) == ExCredentials.load()
+    assert_result(ExCredentials.load(given), ExCredentials.load())
 
     File.write!(env_file, RailsFormat.encrypt("region: staging\n", ctx.key))
-    assert ExCredentials.load(given) == {:ok, %{"region" => "staging"}}
+    assert_result(ExCredentials.load(given), {:ok, %{"region" => "staging"}})
 
     wrong = :crypto.strong_rand_bytes(16)
     File.write!(env_key, Base.encode16(wrong))
@@ -91,12 +98,14 @@ defmodule ExCredentials.RuntimeTest do
     File.rm!(env_file)
     assert ExCredentials.load(given) == {:error, :authentication_failed}
     File.write!(env_file, RailsFormat.encrypt("region: staging\n", wrong))
-    assert ExCredentials.load(given) == {:ok, %{"region" => "staging"}}
+    assert_result(ExCredentials.load(given), {:ok, %{"region" => "staging"}})
     File.write!(env_file, "not credentials")
     assert ExCredentials.load(given) == {:error, :invalid_message}
 
-    assert ExCredentials.load(given ++ [content_path: ctx.encrypted_path, key_path: ctx.key_file]) ==
-             ExCredentials.load()
+    assert_result(
+      ExCredentials.load(given ++ [content_path: ctx.encrypted_path, key_path: ctx.key_file]),
+      ExCredentials.load()
+    )
   end
 
   test "a dangling environment-specific symlink is not treated as an absent override", ctx do
@@ -109,9 +118,9 @@ defmodule ExCredentials.RuntimeTest do
     test "#{variable} works independently and takes precedence over a key file", ctx do
       File.write!(ctx.key_file, "not a key")
       System.put_env(unquote(variable), ctx.hex)
-      assert ExCredentials.fetch!(:region) == "common"
+      assert_result(ExCredentials.fetch!(:region), "common")
       File.rm!(ctx.key_file)
-      assert ExCredentials.fetch!(:region) == "common"
+      assert_result(ExCredentials.fetch!(:region), "common")
 
       System.put_env(unquote(variable), "G" <> String.duplicate("0", 31))
       File.write!(ctx.key_file, ctx.hex)
@@ -121,31 +130,36 @@ defmodule ExCredentials.RuntimeTest do
 
   test "matching environment variables are accepted; conflicting values are redacted", ctx do
     Enum.each(@vars, &System.put_env(&1, ctx.hex))
-    assert ExCredentials.fetch!(:region) == "common"
+    assert_result(ExCredentials.fetch!(:region), "common")
     other = :crypto.strong_rand_bytes(16) |> Base.encode16(case: :lower)
     System.put_env("RAILS_MASTER_KEY", other)
     assert ExCredentials.fetch(:region) == {:error, :conflicting_key_sources}
 
     error = assert_raise Error, fn -> ExCredentials.fetch!(:region) end
     message = Exception.message(error)
-    assert message =~ "EX_CREDENTIALS_MASTER_KEY and RAILS_MASTER_KEY"
-    assert message =~ "disagree"
+
+    assert_result(
+      String.contains?(message, "EX_CREDENTIALS_MASTER_KEY and RAILS_MASTER_KEY"),
+      true
+    )
+
+    assert_result(String.contains?(message, "disagree"), true)
     leaked? = String.contains?(message, [ctx.hex, other])
     refute leaked?, "error must not expose either key"
   end
 
   test "missing and blank sources fall back to the key file, not the reverse", ctx do
-    assert ExCredentials.fetch!(:region) == "common"
+    assert_result(ExCredentials.fetch!(:region), "common")
     System.put_env("EX_CREDENTIALS_MASTER_KEY", " \t\n")
     System.put_env("RAILS_MASTER_KEY", "")
-    assert ExCredentials.fetch!(:region) == "common"
+    assert_result(ExCredentials.fetch!(:region), "common")
     File.rm!(ctx.key_file)
     assert ExCredentials.load() == {:error, :missing_key}
     System.put_env("RAILS_MASTER_KEY", ctx.hex)
-    assert ExCredentials.fetch!(:region) == "common"
+    assert_result(ExCredentials.fetch!(:region), "common")
     System.put_env("RAILS_MASTER_KEY", "")
     System.put_env("EX_CREDENTIALS_MASTER_KEY", ctx.hex)
-    assert ExCredentials.fetch!(:region) == "common"
+    assert_result(ExCredentials.fetch!(:region), "common")
   end
 
   test "malformed nested lookups are rejected before accessing credentials", ctx do
@@ -172,6 +186,25 @@ defmodule ExCredentials.RuntimeTest do
     err = assert_raise Error, fn -> ExCredentials.fetch!(marker) end
     leaked_path? = String.contains?(Exception.message(err), marker)
     refute leaked_path?, "error must not expose lookup input"
+  end
+
+  test "refuses to run application-wide YAML extension constructors" do
+    previous = Application.fetch_env(:yamerl, :node_mods)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, value} -> Application.put_env(:yamerl, :node_mods, value)
+        :error -> Application.delete_env(:yamerl, :node_mods)
+      end
+    end)
+
+    Application.put_env(:yamerl, :node_mods, [SyntheticTestConstructor])
+    assert_result(ExCredentials.load(), {:error, :yaml_extensions_configured})
+  end
+
+  defp assert_result(actual, expected) do
+    equal? = actual === expected
+    assert equal?, "credential result differs from expected"
   end
 
   defp unique, do: Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
