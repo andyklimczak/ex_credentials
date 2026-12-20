@@ -62,15 +62,28 @@ end
 end
 
 {
+  "2026-10-15" => Date,
+  "2024-02-29" => Date,
+  "2026-02-30T00:00:00Z" => Time,
+  "2026-01-01T00:00:00+1" => Time,
+  "2026-01-01\t00:00:00Z" => NoMethodError
+}.each do |scalar, expected|
+  RailsFixture.with_credentials("token: #{scalar}\n", raw: true) do |config, path, key_path|
+    actual = begin
+      config.config.fetch(:token).class
+    rescue NoMethodError => error
+      error.class
+    end
+    abort "Unexpected Psych date/time interpretation" unless actual == expected
+    check(path, key_path, "unsupported_yaml")
+  end
+end
+
+{
   "secret: [broken" => "invalid_yaml",
   "[array, root]" => "unsupported_yaml",
   "secret: !ruby/object:Example {}" => "unsupported_yaml",
   "secret: !!binary YQ==" => "unsupported_yaml",
-  "secret: 2026-10-15" => "unsupported_yaml",
-  "secret: 2024-02-29" => "unsupported_yaml",
-  "secret: 2026-02-30T00:00:00Z" => "unsupported_yaml",
-  "secret: 2026-01-01T00:00:00+1" => "unsupported_yaml",
-  "secret: 2026-01-01\t00:00:00Z" => "unsupported_yaml",
   "secret: 12:34" => "unsupported_yaml",
   "secret: \xff".b => "invalid_yaml",
   "secret: &value 1\ncopy: *value" => "unsupported_yaml",
@@ -81,4 +94,4 @@ end
   RailsFixture.with_credentials(text, raw: true) { |_config, path, key_path| check(path, key_path, kind) }
 end
 
-puts "ActiveSupport #{ActiveSupport::VERSION::STRING}: Rails-to-Elixir reads and negative controls passed"
+puts "ActiveSupport #{ActiveSupport::VERSION::STRING} / Psych #{Psych::VERSION}: Rails-to-Elixir reads and negative controls passed"

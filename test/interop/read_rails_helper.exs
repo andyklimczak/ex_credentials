@@ -22,6 +22,7 @@ case {kind, ExCredentials.load(opts)} do
         "invalid_leap_day" => "2025-02-29",
         "invalid_timestamp" => "2026-01-01T24:01:00Z",
         "invalid_timestamp_without_zone" => "2026-01-32 00:00:00",
+        "invalid_timestamp_mixed_separator" => "2026-01-01 \t24:01:00Z",
         "exponent_literal" => ".e+5",
         "dot_literal" => "+.",
         "y" => "n"

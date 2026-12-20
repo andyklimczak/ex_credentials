@@ -169,7 +169,7 @@ defmodule ExCredentials.YAML do
 
   # Ruby Time accepts day 1..31 even when Date would reject that day in the
   # given month. Out-of-range time components instead fall back to strings.
-  # A tab in the date/time separator is unsafe across Psych versions.
+  # A tab-only separator has no delimiter for Psych's later date/time split.
   defp timestamp_type?(value) do
     case Regex.named_captures(@timestamp, value) do
       nil ->
@@ -188,7 +188,7 @@ defmodule ExCredentials.YAML do
         minute = String.to_integer(minute)
         second = String.to_integer(second)
 
-        String.contains?(separator, "\t") or
+        String.trim(separator, "\t") == "" or
           (String.to_integer(month) in 1..12 and String.to_integer(day) in 1..31 and
              minute <= 59 and second <= 60 and
              (hour < 24 or (hour == 24 and minute == 0 and second == 0)) and valid_offset?(zone))

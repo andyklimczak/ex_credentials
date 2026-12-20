@@ -6,7 +6,9 @@
 
 Clean-checkout `bash scripts/verify` on `7523937` passed with Elixir 1.20.5, OTP 29.2, Ruby 4.0.10, and Rails/ActiveSupport 8.1.4.1: 18 ExUnit tests, Ruby-oracle and Rails CLI scenarios, release boot, warning-checked HexDocs, and local tarball inspection. ActiveSupport 7.0.10 also passed its three local scripts separately.
 
-[Hosted CI for `7523937`](https://github.com/andyklimczak/ex_credentials/actions/runs/50589657480): nine passing jobs. Release smoke passed with Elixir 1.19.7 / OTP 27.3.4.21 and 28.5.0.10, and Elixir 1.20.5 / OTP 28.5.0.10 and 29.2. Interop used ActiveSupport 7.0.10 and 7.1.6 (Ruby 3.2.11), 7.2.4 and 8.0.5.2 (Ruby 3.3.14), and 8.1.4.1 with the real Rails 8.1.4.1 CLI (Ruby 3.4.13).
+[Hosted baseline CI](https://github.com/andyklimczak/ex_credentials/actions/runs/50589657480): nine passing jobs. Release smoke passed with Elixir 1.19.7 / OTP 27.3.4.21 and 28.5.0.10, and Elixir 1.20.5 / OTP 28.5.0.10 and 29.2. Interop used ActiveSupport 7.0.10 and 7.1.6 (Ruby 3.2.11), 7.2.4 and 8.0.5.2 (Ruby 3.3.14), and 8.1.4.1 with the real Rails 8.1.4.1 CLI (Ruby 3.4.13).
+
+The [scalar compatibility follow-up](https://github.com/andyklimczak/ex_credentials/actions/runs/50591348548) also passed all nine jobs. `round_trip.rb` checks the Ruby and Elixir outcomes for impossible dates, unsupported date/time objects, malformed exponent forms, and version-dependent integer spellings with Psych 5.1.2 and newer Psych. `cli_cases.rb` proves that a rejected edit preserves the exact ciphertext and Rails can reopen it.
 
 ## Implementation and proof
 
@@ -22,4 +24,4 @@ Clean-checkout `bash scripts/verify` on `7523937` passed with Elixir 1.20.5, OTP
 
 ## Verification
 
-Independent read-only reviews covered format, API, release, redaction and file safety. Findings were addressed and rechecked, including generated-key destination aliases, malformed lookup paths, editor environment scrubbing and artifact-scan failures. The supported YAML subset and filesystem, concurrency and durability boundaries are documented in the README and `SECURITY.md`. No known release-blocking issues remain; publication, tagging, and release approval are reserved for the owner.
+[Independent read-only review reports and dispositions](docs/reviews/README.md) cover format, API, release, redaction, file safety and the final YAML corrections. Findings were addressed and rechecked, including generated-key destination aliases, malformed lookup paths, editor environment scrubbing and artifact-scan failures. The supported YAML subset and filesystem, concurrency and durability boundaries are documented in the README and `SECURITY.md`. No known release-blocking issues remain; publication, tagging, and release approval are reserved for the owner.

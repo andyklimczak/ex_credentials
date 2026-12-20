@@ -10,5 +10,6 @@ These are the saved reports from fresh read-only reviewers. They concern synthet
 | [04 — Follow-up](04-follow-up.md) | Confirmed the earlier corrections and found a remaining filesystem alias edge. That edge was fixed in `7523937`. |
 | [05 — Final alias review](05-final-alias-review.md) | Confirmed closure of the alias findings and the Rails 7.0 negative-fixture approach. The complete hosted matrix passed. |
 | [06 — YAML scalar parity](06-yaml-scalar-parity.md) | Confirmed the fixes for impossible dates and malformed exponent forms; identified separators-only base prefixes as an older-Psych conversion failure. The new oracle exercises Psych 5.1.2 and current Psych, and the CLI test verifies that rejecting these forms preserves the Rails-readable ciphertext. |
+| [07 — Scalar follow-up](07-scalar-follow-up.md) | Confirmed the numeric fixes. Adjusted tab-only versus mixed timestamp separators, added explicit Ruby `Date`/`Time`/failure side assertions, and log the exact Psych version for the matrix. |
 
 The code and reproducible proof are in [IMPLEMENTATION.md](../../IMPLEMENTATION.md). No report represents publication approval.
