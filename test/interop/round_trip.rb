@@ -63,6 +63,10 @@ syntax_cases = {
   "x: [a:?word]" => "invalid_yaml",
   "x: {\"a\"\n  :}" => "unsupported_yaml",
   "x: {a\n  : value}" => "unsupported_yaml",
+  "x: {a: ? b}" => "unsupported_yaml",
+  "x: {a: [] ? b}" => "unsupported_yaml",
+  "x: [a: ? b]" => "unsupported_yaml",
+  "x: {a: null,\n  b: ? c: value}" => "unsupported_yaml",
   "first:\nvalue\nsecond: ok\n" => "invalid_yaml",
   "first:\n\"value\"\nsecond: ok\n" => "invalid_yaml",
   "outer:\n  first:\n  'value'\n  second: ok\n" => "invalid_yaml",
@@ -107,6 +111,9 @@ flow = <<~YAML
   quoted: {"a":}
   quoted_list: ["a":[]]
   omitted: {a, b}
+  null_pair: {a: , b: c}
+  question_value: {a: "? b", plain: z ? b}
+  question_key: {"? b": c}
   text: "{a:}"
   questions: ["a:?", https://example.invalid/path?q=1, a?b]
   block_text: a:?b
@@ -147,7 +154,8 @@ flow = <<~YAML
 YAML
 RailsFixture.with_credentials(flow) do |config, path, key_path|
   expected = {spaced: {a: nil}, inline_list: [{a: nil}], quoted: {a: nil},
-    quoted_list: [{a: []}], omitted: {a: nil, b: nil}, text: "{a:}",
+    quoted_list: [{a: []}], omitted: {a: nil, b: nil}, null_pair: {a: nil, b: "c"},
+    question_value: {a: "? b", plain: "z ? b"}, question_key: {:"? b" => "c"}, text: "{a:}",
     questions: ["a:?", "https://example.invalid/path?q=1", "a?b"], block_text: "a:?b",
     next_line: {a: "value"}, omitted_next_line: {a: nil}, tagged: ["", "false"], block_key: ["value"],
     omitted_explicit: nil, following_explicit: "value",
@@ -197,6 +205,9 @@ end
   "token: [?word]\n" => [{word: nil}],
   "token: {?word: value}\n" => {word: "value"},
   "token: {? explicit\n  : value}\n" => {explicit: "value"},
+  "token: {? explicit: value}\n" => {explicit: "value"},
+  "token: {a: , ? b: c}\n" => {a: nil, b: "c"},
+  "token: [? explicit: value]\n" => [{explicit: "value"}],
   "token: [!!str :word]\n" => [{:"" => "word"}],
   "%YAML 1.2\n---\ntoken: value\n" => "value"
 }.each do |text, expected|

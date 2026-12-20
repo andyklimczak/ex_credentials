@@ -34,5 +34,6 @@ These are the saved reports from fresh read-only reviewers. They concern synthet
 | [27 — Block indentation](27-block-indentation.md) | Confirmed block mapping/list indentation and ciphertext preservation. Documented and tested refusal of unquoted dash-prefixed sibling keys after indentless lists, with quoted and indented controls. |
 | [28 — Block indentation recheck](28-block-indentation-recheck.md) | Confirmed that synthetic separators cannot introduce nonempty values and that the regression fixtures preserve valid nulls, indentless lists, and Rails-readable ciphertext. |
 | [29 — Structural markers](29-structural-markers.md) | Confirmed that map and list markers cannot disappear during decoding, and checked omitted-key rejection, valid empty string keys, and rejected-edit safety. |
+| [30 — Inline explicit keys](30-inline-explicit-keys.md) | Confirmed safe refusal of explicit inline keys, preserving implicit null entries, quoted text, and Rails-readable ciphertext. |
 
 The code and reproducible proof are in [IMPLEMENTATION.md](../../IMPLEMENTATION.md). No report represents publication approval.

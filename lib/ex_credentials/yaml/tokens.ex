@@ -126,6 +126,14 @@ defmodule ExCredentials.YAML.Tokens do
   defp syntax({:yamerl_mapping_key, _, _}, {_, [{:block, :sequence, _} | _], _}),
     do: throw(:invalid_yaml)
 
+  # yamerl can start an explicit flow key without a separating comma, and
+  # does not emit comma tokens. Keep flow mappings to implicit keys.
+  defp syntax({:yamerl_mapping_key, line, column}, {source, [{:flow, _, _} | _] = parents, _}) do
+    {text, _, _} = source = seek!(source, line, column)
+    if match?(<<??, _::binary>>, text), do: throw(:unsupported_yaml)
+    {source, parents, nil}
+  end
+
   defp syntax({:yamerl_scalar, line, column, tag, _, style, chars}, {source, parents, prev}) do
     if style != :plain or chars != [], do: value_indent!(style, line, column, parents, prev)
     source = string_tag_source!(tag, style, chars, source, parents, prev)
