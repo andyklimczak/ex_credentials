@@ -144,9 +144,21 @@ case {kind, ExCredentials.load(opts)} do
     check_bytes.()
 
   {"explicit_string_keys", {:ok, data}} ->
-    unless data === %{"" => "shown", "identifier" => "shown"},
+    unless data === %{"" => "shown", "identifier" => "shown", "literal\n" => "shown"},
       do: raise("Rails explicit string key controls differ")
 
+    check_bytes.()
+
+  {"literal_header_and_tabs", {:ok, data}} ->
+    expected = %{
+      "keep" => "first\n",
+      "strip" => "second",
+      "comment" => "third\n",
+      "items" => ["left\tright"],
+      "value" => "shown"
+    }
+
+    unless data === expected, do: raise("Rails literal header or tab controls differ")
     check_bytes.()
 
   {"unsupported_yaml_bytes", {:error, :unsupported_yaml}} ->

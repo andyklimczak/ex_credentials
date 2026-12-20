@@ -21,6 +21,8 @@ defmodule ExCredentials.YAML.Tokens do
   @surrogate_escape ~r/(?<!\\)(?:\\\\)*+\\(?:u|U0000)[dD][89a-fA-F][[:xdigit:]]{2}/
   @leading_tab ~r/(?:\A(?:\x{FEFF})?|[\r\n]) *+\t/u
   @flow_delimiters ~c",[]{}"
+  @indicator_tab ~r/\A[-?] *\t/
+  @literal_header ~r/\A\|(?:[+-][1-9]?|[1-9][+-]?)?[ \t]*(?:[#\r\n]|\z)/
 
   def decode(text, build) do
     cond do
@@ -116,10 +118,12 @@ defmodule ExCredentials.YAML.Tokens do
     do: {source, parents, nil}
 
   defp syntax(
-         {:yamerl_sequence_entry, line, _},
+         {:yamerl_sequence_entry, line, column},
          {source, [{:block, :sequence, _} | _] = parents, _}
-       ),
-       do: {source, parents, {:value, line}}
+       ) do
+    source = block_indicator!(source, line, column)
+    {source, parents, {:value, line}}
+  end
 
   # A mapping inside a block sequence must start after a dash as a nested
   # collection, not appear directly among that sequence's entries.
@@ -134,9 +138,19 @@ defmodule ExCredentials.YAML.Tokens do
     {source, parents, nil}
   end
 
+  defp syntax(
+         {:yamerl_mapping_key, line, column},
+         {source, [{:block, :mapping, _} | _] = parents, _}
+       ) do
+    {text, _, _} = source = block_indicator!(source, line, column)
+    prev = if match?(<<??, _::binary>>, text), do: {:key, line}
+    {source, parents, prev}
+  end
+
   defp syntax({:yamerl_scalar, line, column, tag, _, style, chars}, {source, parents, prev}) do
     if style != :plain or chars != [], do: value_indent!(style, line, column, parents, prev)
     source = string_tag_source!(tag, style, chars, source, parents, prev)
+    source = if style == :literal, do: literal_source!(source, line, column), else: source
 
     # Psych treats `:?` as syntax even within unquoted flow scalar text.
     if inline?(parents) and style == :plain do
@@ -175,12 +189,29 @@ defmodule ExCredentials.YAML.Tokens do
   defp inline?([{:flow, _, _} | _]), do: true
   defp inline?(_), do: false
 
-  # A block value starting on another line must be indented, except
-  # that Psych allows a block scalar indicator at the same indentation
-  # and permits an indentless block list as a mapping value.
-  defp value_indent!(node, line, column, [{:block, parent, indent} | _], {:value, sep_line})
-       when line > sep_line and column <= indent do
-    allowed? = node in [:literal, :folded] or (parent == :mapping and node == {:block, :sequence})
+  defp block_indicator!(source, line, column) do
+    {text, _, _} = source = seek!(source, line, column)
+    if Regex.match?(@indicator_tab, text), do: throw(:invalid_yaml)
+    source
+  end
+
+  # Modifiers must be adjacent to the literal indicator, not separated
+  # from it (or each other) by whitespace.
+  defp literal_source!(source, line, column) do
+    {text, _, _} = source = seek!(source, line, column)
+    unless Regex.match?(@literal_header, text), do: throw(:invalid_yaml)
+    source
+  end
+
+  # A block node after a key, colon or dash on a preceding line must be
+  # indented. Psych permits an equal-indent literal indicator and an
+  # indentless block list used as a mapping value.
+  defp value_indent!(node, line, column, [{:block, parent, indent} | _], {role, sep_line})
+       when role in [:key, :value] and line > sep_line and column <= indent do
+    allowed? =
+      node in [:literal, :folded] or
+        (role == :value and parent == :mapping and node == {:block, :sequence})
+
     unless column == indent and allowed?, do: throw(:invalid_yaml)
   end
 

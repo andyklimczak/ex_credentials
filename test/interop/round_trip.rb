@@ -67,6 +67,13 @@ syntax_cases = {
   "x: {a: [] ? b}" => "unsupported_yaml",
   "x: [a: ? b]" => "unsupported_yaml",
   "x: {a: null,\n  b: ? c: value}" => "unsupported_yaml",
+  "x: | +\n  hello\n" => "invalid_yaml",
+  "x: |2 -\n  hello\n" => "invalid_yaml",
+  "x:\n  -\titem\n" => "invalid_yaml",
+  "x:\n  - \titem\n" => "invalid_yaml",
+  "?\ta\n: b\n" => "invalid_yaml",
+  "?\na\n: b\n" => "invalid_yaml",
+  "?\n\"a\"\n: b\n" => "invalid_yaml",
   "first:\nvalue\nsecond: ok\n" => "invalid_yaml",
   "first:\n\"value\"\nsecond: ok\n" => "invalid_yaml",
   "outer:\n  first:\n  'value'\n  second: ok\n" => "invalid_yaml",
@@ -184,10 +191,17 @@ end
   end
 end
 
-explicit_keys = "? \"\"\n: shown\n?\n  identifier\n: shown\n"
+explicit_keys = "? \"\"\n: shown\n?\n  identifier\n: shown\n?\n|\n  literal\n: shown\n"
 RailsFixture.with_credentials(explicit_keys) do |config, path, key_path|
-  abort "Rails explicit string key controls differ" unless config.config == {:"" => "shown", identifier: "shown"}
+  abort "Rails explicit string key controls differ" unless config.config == {:"" => "shown", identifier: "shown", :"literal\n" => "shown"}
   check(path, key_path, "explicit_string_keys", explicit_keys.b)
+end
+
+header_and_tabs = "keep: |+ # note\n  first\nstrip: !!str |2-\n  second\ncomment: |# note\n  third\nitems:\n  - left\tright\nvalue:\tshown\n"
+RailsFixture.with_credentials(header_and_tabs) do |config, path, key_path|
+  expected = {keep: "first\n", strip: "second", comment: "third\n", items: ["left\tright"], value: "shown"}
+  abort "Rails literal header or tab controls differ" unless config.config == expected
+  check(path, key_path, "literal_header_and_tabs", header_and_tabs.b)
 end
 
 dash_key = "items:\n- one\n-next: ok\n"
