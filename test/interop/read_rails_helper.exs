@@ -118,7 +118,22 @@ case {kind, ExCredentials.load(opts)} do
       "next_line" => %{"a" => "value"},
       "omitted_next_line" => %{"a" => nil},
       "tagged" => ["", "false"],
-      "block_key" => ["value"]
+      "block_key" => ["value"],
+      "omitted_explicit" => nil,
+      "following_explicit" => "value",
+      "off_line" => %{
+        "plain" => "value",
+        "quoted" => "value",
+        "list" => ["value"],
+        "-after_list" => "ok",
+        "indented_list" => ["value"],
+        "-after_indented" => "ok",
+        "literal" => "value\n",
+        "flow" => ["value"],
+        "omitted" => nil,
+        "dashed" => ["value", %{"nested" => "value"}, nil, "end"],
+        "tail" => "ok"
+      }
     }
 
     unless data === expected, do: raise("Rails flow mapping controls differ")

@@ -31,5 +31,7 @@ These are the saved reports from fresh read-only reviewers. They concern synthet
 | [24 — Flow cursor recheck](24-flow-cursor.md) | Confirmed scanner coordinate alignment, bounded cursor traversal, and preservation of Rails-readable ciphertext on rejected edits. |
 | [25 — Inline YAML](25-inline-yaml.md) | Verified the flow-specific rules and found an omitted block separator check; retained the check and covered both plain and quoted block keys. |
 | [26 — Inline YAML recheck](26-inline-yaml-recheck.md) | Confirmed block and inline separator behavior, the explicit string tag check, bounded traversal, and rejected-edit safety. |
+| [27 — Block indentation](27-block-indentation.md) | Confirmed block mapping/list indentation and ciphertext preservation. Documented and tested refusal of unquoted dash-prefixed sibling keys after indentless lists, with quoted and indented controls. |
+| [28 — Block indentation recheck](28-block-indentation-recheck.md) | Confirmed that synthetic separators cannot introduce nonempty values and that the regression fixtures preserve valid nulls, indentless lists, and Rails-readable ciphertext. |
 
 The code and reproducible proof are in [IMPLEMENTATION.md](../../IMPLEMENTATION.md). No report represents publication approval.

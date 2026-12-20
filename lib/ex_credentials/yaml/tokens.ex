@@ -82,7 +82,7 @@ defmodule ExCredentials.YAML.Tokens do
 
   defp tokenize(text) do
     source = {String.replace_prefix(text, "\uFEFF", ""), 1, 1}
-    callback = token_fun([], 0, 0, 0, {source, 0, nil})
+    callback = token_fun([], 0, 0, 0, {source, [], nil})
     feed(text, :yamerl_parser.new(:credentials, token_fun: callback))
   end
 
@@ -107,39 +107,81 @@ defmodule ExCredentials.YAML.Tokens do
   defp seek!({<<_::utf8, rest::binary>>, line, column}, target_line, target_column),
     do: seek!({rest, line, column + 1}, target_line, target_column)
 
-  defp flow_state({:yamerl_collection_start, _, _, _, :flow, _}, {source, flow, _}),
-    do: {source, flow + 1, nil}
+  defp syntax({:yamerl_collection_start, line, column, _, style, kind}, {source, parents, prev}) do
+    value_indent!({style, kind}, line, column, parents, prev)
+    {source, [{style, kind, column} | parents], nil}
+  end
 
-  defp flow_state({:yamerl_collection_end, _, _, :flow, _}, {source, flow, _}),
-    do: {source, flow - 1, nil}
+  defp syntax({:yamerl_collection_end, _, _, _, _}, {source, [_ | parents], _}),
+    do: {source, parents, nil}
 
-  defp flow_state({:yamerl_scalar, line, _, tag, _, style, chars}, {source, flow, _}) do
-    source = string_tag_source!(tag, style, chars, source)
+  defp syntax(
+         {:yamerl_sequence_entry, line, _},
+         {source, [{:block, :sequence, _} | _] = parents, _}
+       ),
+       do: {source, parents, {:value, line}}
+
+  # A mapping inside a block sequence must start after a dash as a nested
+  # collection, not appear directly among that sequence's entries.
+  defp syntax({:yamerl_mapping_key, _, _}, {_, [{:block, :sequence, _} | _], _}),
+    do: throw(:invalid_yaml)
+
+  defp syntax({:yamerl_scalar, line, column, tag, _, style, chars}, {source, parents, prev}) do
+    if style != :plain or chars != [], do: value_indent!(style, line, column, parents, prev)
+    source = string_tag_source!(tag, style, chars, source, parents, prev)
+
     # Psych treats `:?` as syntax even within unquoted flow scalar text.
-    if flow > 0 and style == :plain do
+    if inline?(parents) and style == :plain do
       if colon_question?(chars), do: throw(:invalid_yaml)
       if match?([?: | _], chars), do: throw(:unsupported_yaml)
     end
 
-    {source, flow, {line, style}}
+    {source, parents, {:scalar, line, style}}
   end
 
-  defp flow_state({:yamerl_mapping_value, line, column}, {source, flow, {key_line, style}}) do
+  defp syntax(
+         {:yamerl_mapping_value, line, column},
+         {source, parents, {:scalar, key_line, style}}
+       ) do
     {text, _, _} = source = seek!(source, line, column)
+    inline? = inline?(parents)
 
     case text do
-      <<?:, next, _::binary>> when next in @flow_delimiters and (flow == 0 or style == :plain) ->
+      <<?:, next, _::binary>>
+      when next in @flow_delimiters and (not inline? or style == :plain) ->
         throw(:invalid_yaml)
 
-      <<?:, _::binary>> when flow > 0 and key_line != line ->
+      <<?:, _::binary>> when inline? and key_line != line ->
         throw(:unsupported_yaml)
 
+      <<?:, _::binary>> ->
+        {source, parents, {:value, line}}
+
       _ ->
-        {source, flow, nil}
+        {source, parents, :omitted_value}
     end
   end
 
-  defp flow_state(_, {source, flow, _}), do: {source, flow, nil}
+  defp syntax(_, {source, parents, _}), do: {source, parents, nil}
+
+  defp inline?([{:flow, _, _} | _]), do: true
+  defp inline?(_), do: false
+
+  # A block value starting on another line must be indented, except
+  # that Psych allows a block scalar indicator at the same indentation
+  # and permits an indentless block list as a mapping value.
+  defp value_indent!(node, line, column, [{:block, parent, indent} | _], {:value, sep_line})
+       when line > sep_line and column <= indent do
+    allowed? = node in [:literal, :folded] or (parent == :mapping and node == {:block, :sequence})
+    unless column == indent and allowed?, do: throw(:invalid_yaml)
+  end
+
+  # A synthesized mapping-value separator may introduce only an empty
+  # value, never another node (e.g. a misindented explicit key).
+  defp value_indent!(_, _, _, [{:block, :mapping, _} | _], :omitted_value),
+    do: throw(:invalid_yaml)
+
+  defp value_indent!(_, _, _, _, _), do: :ok
 
   # yamerl normalizes several spellings to the string tag, even when the
   # source has no separating whitespace. Keep only an explicit `!!str`
@@ -148,8 +190,11 @@ defmodule ExCredentials.YAML.Tokens do
          {:yamerl_tag, line, column, ~c"tag:yaml.org,2002:str"},
          style,
          chars,
-         source
+         source,
+         parents,
+         prev
        ) do
+    value_indent!(:tag, line, column, parents, prev)
     {text, _, _} = source = seek!(source, line, column)
 
     if match?(<<"!!str", ws, _::binary>> when ws in ~c" \t\r\n", text) and
@@ -158,7 +203,7 @@ defmodule ExCredentials.YAML.Tokens do
        else: throw(:unsupported_yaml)
   end
 
-  defp string_tag_source!(_, _, _, source), do: source
+  defp string_tag_source!(_, _, _, source, _, _), do: source
 
   defp colon_question?([?:, ?? | _]), do: true
   defp colon_question?([_ | rest]), do: colon_question?(rest)
@@ -188,7 +233,7 @@ defmodule ExCredentials.YAML.Tokens do
     if queued > @max_tokens, do: throw(:yaml_complexity_limit)
   end
 
-  defp token_fun(events, depth, docs, count, flow) do
+  defp token_fun(events, depth, docs, count, state) do
     fn
       :result ->
         Enum.reverse(events)
@@ -197,9 +242,9 @@ defmodule ExCredentials.YAML.Tokens do
         throw(:yaml_complexity_limit)
 
       token ->
-        flow = flow_state(token, flow)
+        state = syntax(token, state)
         {events, depth, docs} = event(token, events, depth, docs)
-        {:ok, token_fun(events, depth, docs, count + 1, flow)}
+        {:ok, token_fun(events, depth, docs, count + 1, state)}
     end
   end
 

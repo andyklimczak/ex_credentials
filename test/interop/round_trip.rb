@@ -63,6 +63,16 @@ syntax_cases = {
   "x: [a:?word]" => "invalid_yaml",
   "x: {\"a\"\n  :}" => "unsupported_yaml",
   "x: {a\n  : value}" => "unsupported_yaml",
+  "first:\nvalue\nsecond: ok\n" => "invalid_yaml",
+  "first:\n\"value\"\nsecond: ok\n" => "invalid_yaml",
+  "outer:\n  first:\n  'value'\n  second: ok\n" => "invalid_yaml",
+  "first:\n[]\nsecond: ok\n" => "invalid_yaml",
+  "first:\n{}\nsecond: ok\n" => "invalid_yaml",
+  "first:\n!!str value\nsecond: ok\n" => "invalid_yaml",
+  "first:\n  -\n  value\nsecond: ok\n" => "invalid_yaml",
+  "first:\n  -\n  []\nsecond: ok\n" => "invalid_yaml",
+  "first:\n  - value\n  stray: ok\nsecond: ok\n" => "invalid_yaml",
+  "? \"outer\"\n  ? stray\nlast: ok\n" => "invalid_yaml",
   "? key\n:[value]\n" => "invalid_yaml",
   "? \"key\"\n:[value]\n" => "invalid_yaml",
   "x: [!!str ?word]" => "unsupported_yaml",
@@ -105,16 +115,53 @@ flow = <<~YAML
   omitted_next_line: {"a"
     }
   tagged: [!!str "", !!str false]
+  off_line:
+    plain:
+      value
+    quoted:
+      "value"
+    list:
+    - value
+    "-after_list": ok
+    indented_list:
+      - value
+    -after_indented: ok
+    literal:
+    |
+      value
+    flow:
+      [value]
+    omitted:
+    dashed:
+      -
+        value
+      - nested: value
+      -
+      - end
+    tail: ok
   ? block_key
   : [value]
+  ? omitted_explicit
+  ? following_explicit
+  : value
 YAML
 RailsFixture.with_credentials(flow) do |config, path, key_path|
   expected = {spaced: {a: nil}, inline_list: [{a: nil}], quoted: {a: nil},
     quoted_list: [{a: []}], omitted: {a: nil, b: nil}, text: "{a:}",
     questions: ["a:?", "https://example.invalid/path?q=1", "a?b"], block_text: "a:?b",
-    next_line: {a: "value"}, omitted_next_line: {a: nil}, tagged: ["", "false"], block_key: ["value"]}
+    next_line: {a: "value"}, omitted_next_line: {a: nil}, tagged: ["", "false"], block_key: ["value"],
+    omitted_explicit: nil, following_explicit: "value",
+    off_line: {plain: "value", quoted: "value", list: ["value"], :"-after_list" => "ok",
+      indented_list: ["value"], :"-after_indented" => "ok", literal: "value\n", flow: ["value"], omitted: nil,
+      dashed: ["value", {nested: "value"}, nil, "end"], tail: "ok"}}
   abort "Rails flow mapping controls differ" unless config.config == expected
   check(path, key_path, "flow_separators", flow.b)
+end
+
+dash_key = "items:\n- one\n-next: ok\n"
+RailsFixture.with_credentials(dash_key) do |config, path, key_path|
+  abort "Rails indentless list control differs" unless config.config == {items: ["one"], :"-next" => "ok"}
+  check(path, key_path, "invalid_yaml")
 end
 
 # Preserve exact Rails behavior on the reference side while refusing syntax
