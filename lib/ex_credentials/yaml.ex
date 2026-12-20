@@ -53,7 +53,10 @@ defmodule ExCredentials.YAML do
   end
 
   defp resolve_plain(value) do
-    case String.downcase(value, :ascii) do
+    # Psych resolves these plain keywords with Unicode case-insensitive regexes
+    # (e.g. U+017F folds to `s` and U+FB00 folds to `ff`). Match the complete
+    # folded keyword only; quoted text is never passed to this resolver.
+    case :string.casefold(value) do
       null when null in ["", "~", "null"] -> nil
       truth when truth in ["yes", "true", "on"] -> true
       falsehood when falsehood in ["no", "false", "off"] -> false

@@ -29,6 +29,14 @@ module RailsFixture
       token: "synthetic: café ☕"
     labels: [one, two, {nested: true}]
     enabled: YES
+    unicode_keywords:
+      long_s_false: falſe
+      ligature_off: oﬀ
+      long_s_yes: yeſ
+      quoted_long_s: 'falſe'
+      quoted_ligature: "oﬀ"
+      unrelated_ligature: oﬃ
+      fullwidth: ｏｆｆ
     quoted: 'false'
     scalars:
       number: 1,000
@@ -83,6 +91,10 @@ if $PROGRAM_NAME == __FILE__
     abort "Rails fixture boolean mismatch" unless config.dig(:mail, :enabled) == false
     abort "Rails fixture scalar mismatch" unless config.dig(:enabled) == true && config.dig(:quoted) == "false"
     abort "Rails fixture array mismatch" unless config.dig(:labels) == ["one", "two", { nested: true }]
+    abort "Rails Unicode keyword resolution mismatch" unless config.dig(:unicode_keywords) == {
+      long_s_false: false, ligature_off: false, long_s_yes: true,
+      quoted_long_s: "falſe", quoted_ligature: "oﬀ", unrelated_ligature: "oﬃ", fullwidth: "ｏｆｆ"
+    }
     abort "Rails scalar resolution mismatch" unless config.dig(:scalars) == {
       number: 1_000, plus: "+", decimal: -0.125, ratio: 100.0,
       clock_label: "12:34/status", date_label: "2026-10-15 backup",

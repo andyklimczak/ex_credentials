@@ -79,6 +79,10 @@ Dir.mktmpdir("ex-credentials-cli-") do |dir|
   mix_credentials("edit", dir, env: child_env.merge("VISUAL" => editor(dir, "replace", input), "EDITOR" => "missing-editor"), redact: [marker, original_key.strip])
   read_by_rails = reference(shared_content, shared_key)
   abort "Rails did not read exact edited bytes and values" unless read_by_rails.read.b == changed && read_by_rails.config[:proof] == marker && read_by_rails.config[:extra] == "kept"
+  flags = read_by_rails.config.fetch(:unicode_keywords)
+  abort "A Mix save changed Rails Unicode booleans" unless flags.values_at(:long_s_false, :ligature_off, :long_s_yes) == [false, false, true]
+  abort "A Mix save changed quoted keywords" unless flags.values_at(:quoted_long_s, :quoted_ligature) == ["falſe", "oﬀ"]
+  check(shared_content, shared_key, "unicode_edit", changed)
   shown = mix_credentials("show", dir, env: child_env)
   abort "Mix show changed plaintext bytes or mixed in build output" unless shown == changed
   mix_credentials("validate", dir, env: child_env, redact: [marker, original_key.strip])

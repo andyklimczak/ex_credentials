@@ -2,6 +2,18 @@
 [path, key_path, kind] = System.argv()
 opts = [content_path: path, key_path: key_path]
 
+check_bytes = fn ->
+  # Compare bytes without printing the plaintext on failure.
+  expected_digest = IO.binread(:stdio, :eof) |> String.trim()
+
+  with {:ok, raw} <- ExCredentials.read(opts),
+       ^expected_digest <- :crypto.hash(:sha256, raw) |> Base.encode16(case: :lower) do
+    :ok
+  else
+    _ -> raise "Rails fixture bytes differ"
+  end
+end
+
 case {kind, ExCredentials.load(opts)} do
   {"rich", {:ok, data}} ->
     expected = %{
@@ -9,6 +21,15 @@ case {kind, ExCredentials.load(opts)} do
       "mail" => %{"enabled" => false, "address" => nil, "token" => "synthetic: café ☕"},
       "labels" => ["one", "two", %{"nested" => true}],
       "enabled" => true,
+      "unicode_keywords" => %{
+        "long_s_false" => false,
+        "ligature_off" => false,
+        "long_s_yes" => true,
+        "quoted_long_s" => "falſe",
+        "quoted_ligature" => "oﬀ",
+        "unrelated_ligature" => "oﬃ",
+        "fullwidth" => "ｏｆｆ"
+      },
       "quoted" => "false",
       "scalars" => %{
         "number" => 1000,
@@ -33,18 +54,30 @@ case {kind, ExCredentials.load(opts)} do
 
     unless data === expected, do: raise("Rails fixture values differ")
 
-    # Compare the actual bytes without printing the plaintext on failure.
-    expected_digest = IO.binread(:stdio, :eof) |> String.trim()
-
-    with {:ok, raw} <- ExCredentials.read(opts),
-         ^expected_digest <- :crypto.hash(:sha256, raw) |> Base.encode16(case: :lower) do
-      :ok
-    else
-      _ -> raise "Rails fixture bytes differ"
-    end
+    check_bytes.()
 
   {"empty", {:ok, data}} when data == %{} ->
     :ok
+
+  {"unicode_edit", {:ok, %{"unicode_keywords" => flags, "extra" => "kept"}}} ->
+    unless Map.take(flags, [
+             "long_s_false",
+             "ligature_off",
+             "long_s_yes",
+             "quoted_long_s",
+             "quoted_ligature"
+           ]) ===
+             %{
+               "long_s_false" => false,
+               "ligature_off" => false,
+               "long_s_yes" => true,
+               "quoted_long_s" => "falſe",
+               "quoted_ligature" => "oﬀ"
+             } do
+      raise "Mix edit changed Unicode keyword resolution"
+    end
+
+    check_bytes.()
 
   {"unicode_lines", {:ok, data}} ->
     expected = %{
@@ -58,13 +91,7 @@ case {kind, ExCredentials.load(opts)} do
 
     unless data === expected, do: raise("Rails Unicode fixture values differ")
 
-    with {:ok, raw} <- ExCredentials.read(opts),
-         expected_digest <- IO.binread(:stdio, :eof) |> String.trim(),
-         ^expected_digest <- :crypto.hash(:sha256, raw) |> Base.encode16(case: :lower) do
-      :ok
-    else
-      _ -> raise "Rails Unicode fixture bytes differ"
-    end
+    check_bytes.()
 
   {"unsupported_yaml", {:error, :unsupported_yaml}} ->
     :ok
