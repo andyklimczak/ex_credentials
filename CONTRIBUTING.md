@@ -19,3 +19,9 @@ For install, onboarding, or deployment changes, also run `bash test/consumer/che
 Add regression tests for changed behavior, including negative controls. For Rails-format or file-selection changes, check both directions with the Ruby reference and report exact versions tested. Use only generated credentials in isolated temporary directories; clear ambient master-key variables and avoid exposing even test plaintext or keys on failures. Never commit keys, application credentials, plaintext dumps, or local caches.
 
 For vulnerability reporting, follow [Security](SECURITY.md), not the public issue tracker.
+
+## Release (maintainers)
+
+Update `mix.exs` and `CHANGELOG.md` on `master` and wait for CI. A **new** `vX.Y.Z` tag on a commit in `master` runs the same checks, including matching the package version to the tag. On success, `release.yml` publishes the package and docs using [Hex Workload Identity](https://hex.pm/docs/workload-identity). No `HEX_API_KEY` is needed. If Hex stages the release, review and approve it in the Hex dashboard; a successful workflow alone doesn't confirm public availability.
+
+The `hex-publish` GitHub environment must be restricted to release tags. The Hex identity must match `andyklimczak/ex_credentials`, workflow `release.yml` and environment `hex-publish`. Only the publish job has OIDC permission. Keep its actions pinned to full commit SHAs.

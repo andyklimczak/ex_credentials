@@ -32,7 +32,13 @@ if [[ $(grep -o '{<<"name">>,<<"[^"]*">>}' "$work/metadata" | LC_ALL=C sort) != 
   printf '%s\n' 'unexpected Hex package dependencies' >&2
   exit 1
 fi
-for field in '{<<"name">>,<<"ex_credentials">>}.' '{<<"version">>,<<"0.1.1">>}.' \
+# On release CI compare the packaged version to the tag, not a second version constant.
+version=$(elixir -e 'Mix.start(); Code.require_file("mix.exs"); IO.write(Mix.Project.config()[:version])')
+if [[ -n ${RELEASE_TAG:-} && $RELEASE_TAG != "v$version" ]]; then
+  printf '%s\n' 'Git tag does not match the package version' >&2
+  exit 1
+fi
+for field in '{<<"name">>,<<"ex_credentials">>}.' "{<<\"version\">>,<<\"$version\">>}." \
              '{<<"licenses">>,[<<"MIT">>]}.' '{<<"build_tools">>,[<<"mix">>]}.'; do
   if ! grep -Fqx "$field" "$work/metadata"; then
     printf '%s\n' 'unexpected Hex package metadata' >&2

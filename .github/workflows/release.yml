@@ -1,0 +1,50 @@
+name: Publish to Hex
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  check-tag:
+    if: github.repository == 'andyklimczak/ex_credentials' && github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a commit on master
+        run: git merge-base --is-ancestor HEAD refs/remotes/origin/master
+
+  ci:
+    needs: check-tag
+    uses: ./.github/workflows/ci.yml
+    with:
+      release_tag: ${{ github.ref_name }}
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: hex-publish
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      EX_CREDENTIALS_DOCS_REF: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          otp-version: '29'
+          elixir-version: '1.20'
+      - name: Publish the tested version and documentation using Hex Workload Identity
+        run: |
+          mix local.hex --force
+          mix local.rebar --force
+          mix deps.get --check-locked
+          mix hex.publish --yes
