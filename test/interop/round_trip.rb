@@ -58,6 +58,16 @@ syntax_cases = {
   "token: %word\n" => "invalid_yaml",
   "x: {a:}" => "invalid_yaml",
   "x: [a:]" => "invalid_yaml",
+  "x: [a:?]" => "invalid_yaml",
+  "x: {a:?}" => "invalid_yaml",
+  "x: [a:?word]" => "invalid_yaml",
+  "x: {\"a\"\n  :}" => "unsupported_yaml",
+  "x: {a\n  : value}" => "unsupported_yaml",
+  "? key\n:[value]\n" => "invalid_yaml",
+  "? \"key\"\n:[value]\n" => "invalid_yaml",
+  "x: [!!str ?word]" => "unsupported_yaml",
+  "x: [!!str]" => "unsupported_yaml",
+  "x: !<tag:yaml.org,2002:str>word" => "unsupported_yaml",
   "x: {a:, b: 1}" => "invalid_yaml",
   "x: {a:[]}" => "invalid_yaml",
   "\uFEFF# comment\r\nx: {é:}\r\n" => "invalid_yaml",
@@ -81,10 +91,28 @@ syntax_cases.each do |text, kind|
   end
 end
 
-flow = "spaced: {a: }\ninline_list: [a: ]\nquoted: {\"a\":}\nquoted_list: [\"a\":[]]\nomitted: {a, b}\ntext: \"{a:}\"\n"
+flow = <<~YAML
+  spaced: {a: }
+  inline_list: [a: ]
+  quoted: {"a":}
+  quoted_list: ["a":[]]
+  omitted: {a, b}
+  text: "{a:}"
+  questions: ["a:?", https://example.invalid/path?q=1, a?b]
+  block_text: a:?b
+  next_line: {"a":
+    value}
+  omitted_next_line: {"a"
+    }
+  tagged: [!!str "", !!str false]
+  ? block_key
+  : [value]
+YAML
 RailsFixture.with_credentials(flow) do |config, path, key_path|
   expected = {spaced: {a: nil}, inline_list: [{a: nil}], quoted: {a: nil},
-    quoted_list: [{a: []}], omitted: {a: nil, b: nil}, text: "{a:}"}
+    quoted_list: [{a: []}], omitted: {a: nil, b: nil}, text: "{a:}",
+    questions: ["a:?", "https://example.invalid/path?q=1", "a?b"], block_text: "a:?b",
+    next_line: {a: "value"}, omitted_next_line: {a: nil}, tagged: ["", "false"], block_key: ["value"]}
   abort "Rails flow mapping controls differ" unless config.config == expected
   check(path, key_path, "flow_separators", flow.b)
 end
@@ -97,6 +125,8 @@ end
   "token:\n  -" => [nil],
   "token: [?word]\n" => [{word: nil}],
   "token: {?word: value}\n" => {word: "value"},
+  "token: {? explicit\n  : value}\n" => {explicit: "value"},
+  "token: [!!str :word]\n" => [{:"" => "word"}],
   "%YAML 1.2\n---\ntoken: value\n" => "value"
 }.each do |text, expected|
   RailsFixture.with_credentials(text) do |config, path, key_path|

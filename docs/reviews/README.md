@@ -29,5 +29,7 @@ These are the saved reports from fresh read-only reviewers. They concern synthet
 | [22 — Pure BEAM boundary](22-beam-boundary.md) | Confirmed the initial adapter corrections and minimal consumer gate. Budget assertions report only booleans on failure. |
 | [23 — Flow separators](23-flow-separators.md) | Paired Psych fixtures reject tight separators after plain keys. Replaced the proposed line index with a forward-only cursor and tested three million blank lines. |
 | [24 — Flow cursor recheck](24-flow-cursor.md) | Confirmed scanner coordinate alignment, bounded cursor traversal, and preservation of Rails-readable ciphertext on rejected edits. |
+| [25 — Inline YAML](25-inline-yaml.md) | Verified the flow-specific rules and found an omitted block separator check; retained the check and covered both plain and quoted block keys. |
+| [26 — Inline YAML recheck](26-inline-yaml-recheck.md) | Confirmed block and inline separator behavior, the explicit string tag check, bounded traversal, and rejected-edit safety. |
 
 The code and reproducible proof are in [IMPLEMENTATION.md](../../IMPLEMENTATION.md). No report represents publication approval.

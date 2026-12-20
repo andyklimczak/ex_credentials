@@ -112,7 +112,13 @@ case {kind, ExCredentials.load(opts)} do
       "quoted" => %{"a" => nil},
       "quoted_list" => [%{"a" => []}],
       "omitted" => %{"a" => nil, "b" => nil},
-      "text" => "{a:}"
+      "text" => "{a:}",
+      "questions" => ["a:?", "https://example.invalid/path?q=1", "a?b"],
+      "block_text" => "a:?b",
+      "next_line" => %{"a" => "value"},
+      "omitted_next_line" => %{"a" => nil},
+      "tagged" => ["", "false"],
+      "block_key" => ["value"]
     }
 
     unless data === expected, do: raise("Rails flow mapping controls differ")

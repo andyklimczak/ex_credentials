@@ -20,7 +20,7 @@ defmodule ExCredentials.YAML.Tokens do
   @raw_controls ~r/[^\x09\x0A\x0D\x20-\x7E\x85\x{A0}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u
   @surrogate_escape ~r/(?<!\\)(?:\\\\)*+\\(?:u|U0000)[dD][89a-fA-F][[:xdigit:]]{2}/
   @leading_tab ~r/(?:\A(?:\x{FEFF})?|[\r\n]) *+\t/u
-  @tight_colon ~r/:[,\[\]{}]/
+  @flow_delimiters ~c",[]{}"
 
   def decode(text, build) do
     cond do
@@ -81,38 +81,88 @@ defmodule ExCredentials.YAML.Tokens do
   end
 
   defp tokenize(text) do
-    source =
-      if Regex.match?(@tight_colon, text), do: {String.replace_prefix(text, "\uFEFF", ""), 1, 1}
-
-    state = :yamerl_parser.new(:credentials, token_fun: token_fun([], 0, 0, 0, source, false))
-    feed(text, state)
+    source = {String.replace_prefix(text, "\uFEFF", ""), 1, 1}
+    callback = token_fun([], 0, 0, 0, {source, 0, nil})
+    feed(text, :yamerl_parser.new(:credentials, token_fun: callback))
   end
 
-  # yamerl permits tight colons after plain keys that Psych rejects. Check
-  # only scanner-identified mapping indicators, with a forward-only source
-  # cursor that counts codepoints and does not allocate a line index.
-  defp separator!(nil, _, _), do: nil
+  # The forward-only cursor uses yamerl's codepoint columns and does not
+  # allocate a line index. Only actual separators (not the tokens yamerl
+  # synthesizes for omitted colons) need the source checks.
+  defp seek!({_, line, column} = source, line, column), do: source
 
-  defp separator!({text, line, column} = source, line, column) do
-    if match?(<<?:, next, _::binary>> when next in ~c",[]{}", text), do: throw(:invalid_yaml)
-    source
-  end
-
-  defp separator!({_, line, column}, target_line, target_column)
+  defp seek!({_, line, column}, target_line, target_column)
        when line > target_line or (line == target_line and column > target_column),
        do: throw(:invalid_yaml)
 
-  defp separator!({<<>>, _, _} = source, _, _), do: source
+  defp seek!({<<>>, _, _} = source, _, _), do: source
 
-  defp separator!({<<"\r\n", rest::binary>>, line, _}, target_line, target_column),
-    do: separator!({rest, line + 1, 1}, target_line, target_column)
+  defp seek!({<<"\r\n", rest::binary>>, line, _}, target_line, target_column),
+    do: seek!({rest, line + 1, 1}, target_line, target_column)
 
-  defp separator!({<<break, rest::binary>>, line, _}, target_line, target_column)
+  defp seek!({<<break, rest::binary>>, line, _}, target_line, target_column)
        when break in [?\r, ?\n],
-       do: separator!({rest, line + 1, 1}, target_line, target_column)
+       do: seek!({rest, line + 1, 1}, target_line, target_column)
 
-  defp separator!({<<_::utf8, rest::binary>>, line, column}, target_line, target_column),
-    do: separator!({rest, line, column + 1}, target_line, target_column)
+  defp seek!({<<_::utf8, rest::binary>>, line, column}, target_line, target_column),
+    do: seek!({rest, line, column + 1}, target_line, target_column)
+
+  defp flow_state({:yamerl_collection_start, _, _, _, :flow, _}, {source, flow, _}),
+    do: {source, flow + 1, nil}
+
+  defp flow_state({:yamerl_collection_end, _, _, :flow, _}, {source, flow, _}),
+    do: {source, flow - 1, nil}
+
+  defp flow_state({:yamerl_scalar, line, _, tag, _, style, chars}, {source, flow, _}) do
+    source = string_tag_source!(tag, style, chars, source)
+    # Psych treats `:?` as syntax even within unquoted flow scalar text.
+    if flow > 0 and style == :plain do
+      if colon_question?(chars), do: throw(:invalid_yaml)
+      if match?([?: | _], chars), do: throw(:unsupported_yaml)
+    end
+
+    {source, flow, {line, style}}
+  end
+
+  defp flow_state({:yamerl_mapping_value, line, column}, {source, flow, {key_line, style}}) do
+    {text, _, _} = source = seek!(source, line, column)
+
+    case text do
+      <<?:, next, _::binary>> when next in @flow_delimiters and (flow == 0 or style == :plain) ->
+        throw(:invalid_yaml)
+
+      <<?:, _::binary>> when flow > 0 and key_line != line ->
+        throw(:unsupported_yaml)
+
+      _ ->
+        {source, flow, nil}
+    end
+  end
+
+  defp flow_state(_, {source, flow, _}), do: {source, flow, nil}
+
+  # yamerl normalizes several spellings to the string tag, even when the
+  # source has no separating whitespace. Keep only an explicit `!!str`
+  # followed by a scalar; `!!str ""` is the unambiguous empty form.
+  defp string_tag_source!(
+         {:yamerl_tag, line, column, ~c"tag:yaml.org,2002:str"},
+         style,
+         chars,
+         source
+       ) do
+    {text, _, _} = source = seek!(source, line, column)
+
+    if match?(<<"!!str", ws, _::binary>> when ws in ~c" \t\r\n", text) and
+         (style != :plain or chars != []),
+       do: source,
+       else: throw(:unsupported_yaml)
+  end
+
+  defp string_tag_source!(_, _, _, source), do: source
+
+  defp colon_question?([?:, ?? | _]), do: true
+  defp colon_question?([_ | rest]), do: colon_question?(rest)
+  defp colon_question?([]), do: false
 
   defp feed(<<chunk::binary-size(@chunk_bytes), rest::binary>>, state) do
     {:continue, state} = :yamerl_parser.next_chunk(state, chunk)
@@ -138,7 +188,7 @@ defmodule ExCredentials.YAML.Tokens do
     if queued > @max_tokens, do: throw(:yaml_complexity_limit)
   end
 
-  defp token_fun(events, depth, docs, count, source, plain_key?) do
+  defp token_fun(events, depth, docs, count, flow) do
     fn
       :result ->
         Enum.reverse(events)
@@ -147,18 +197,9 @@ defmodule ExCredentials.YAML.Tokens do
         throw(:yaml_complexity_limit)
 
       token ->
-        source =
-          case token do
-            {:yamerl_mapping_value, line, column} when plain_key? ->
-              separator!(source, line, column)
-
-            _ ->
-              source
-          end
-
+        flow = flow_state(token, flow)
         {events, depth, docs} = event(token, events, depth, docs)
-        plain? = match?({:yamerl_scalar, _, _, _, _, :plain, [_ | _]}, token)
-        {:ok, token_fun(events, depth, docs, count + 1, source, plain?)}
+        {:ok, token_fun(events, depth, docs, count + 1, flow)}
     end
   end
 
@@ -189,6 +230,10 @@ defmodule ExCredentials.YAML.Tokens do
        when indicator in [?%, ?@, ?`],
        do: throw(:invalid_yaml)
 
+  # A leading `?` can become a mapping indicator in Psych flow syntax.
+  defp event({:yamerl_scalar, _, _, _, _, :plain, [?? | _]}, _, _, _),
+    do: throw(:unsupported_yaml)
+
   # Keep literal (`|`) blocks; yamerl can silently change folded (`>`) bytes.
   defp event({:yamerl_scalar, _, _, _, :block, :folded, _}, _, _, _),
     do: throw(:unsupported_yaml)
@@ -199,12 +244,8 @@ defmodule ExCredentials.YAML.Tokens do
          events,
          depth,
          docs
-       ) do
-    # A leading `?` can become a mapping indicator in Psych flow syntax.
-    # yamerl's `:flow` scalar style alone does not identify the parent style.
-    if match?([?? | _], chars), do: throw(:unsupported_yaml)
-    {[{:plain, List.to_string(chars)} | events], depth, docs}
-  end
+       ),
+       do: {[{:plain, List.to_string(chars)} | events], depth, docs}
 
   defp event(
          {:yamerl_scalar, line, column, {:yamerl_tag, line, column, {:non_specific, ~c"!"}}, _,
