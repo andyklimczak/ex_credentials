@@ -2,7 +2,9 @@
 
 [![CI](https://github.com/andyklimczak/ex_credentials/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/andyklimczak/ex_credentials/actions/workflows/ci.yml?query=branch%3Amaster)
 
-Encrypted YAML credentials for Elixir and Phoenix, using the Rails credentials format without a Ruby dependency.
+Encrypted credentials for Elixir and Phoenix. Commit the encrypted YAML file to Git and keep the master key separate: inject it at runtime or store it in a private key file.
+
+Already have Rails credentials? ExCredentials can read the encrypted file as-is, without conversion or Ruby.
 
 ## Install
 
@@ -12,7 +14,7 @@ ExCredentials is not yet on Hex. Add it to `deps` in `mix.exs` and run `mix deps
 {:ex_credentials, git: "https://github.com/andyklimczak/ex_credentials.git", branch: "master"}
 ```
 
-Use Elixir 1.19 or 1.20 with compatible OTP. The YAML parser is pure Erlang; no system development packages are needed. If Mix prompts for Hex or Rebar, let it install them.
+Use Elixir 1.19 or 1.20 with compatible OTP. The library uses OTP crypto and a pure Erlang YAML parser; no native build tools are needed.
 
 ## Quick start
 
@@ -23,32 +25,27 @@ mix credentials.init
 VISUAL="code --wait" mix credentials.edit
 ```
 
-Use an editor that waits until you close the file. Save a mapping such as:
+Use an editor that waits until you close the file. Replace the `{}` line with your credentials, for example:
 
 ```yaml
-mail:
-  enabled: false
-  region: local
+example_service:
+  api_key: "fake-api-key-not-a-secret"
 ```
 
-Read it in `iex -S mix` or in `config/runtime.exs`:
+Load the key at boot in `config/runtime.exs` (replace `:my_app` with your app name):
 
 ```elixir
-ExCredentials.fetch!([:mail, :region])       # "local"
-ExCredentials.get(["mail", "enabled"], true) # false
-ExCredentials.get(:missing)                 # nil
-
-snapshot = ExCredentials.load!()            # one read, string keys
-Map.fetch(snapshot, "mail")                 # {:ok, %{"enabled" => false, "region" => "local"}}
+import Config
+config :my_app, :example_api_key, ExCredentials.fetch!([:example_service, :api_key])
 ```
 
-Lookups read the latest file. Defaults apply only to missing paths, not to `false`, YAML `null` or load failures. Use `ExCredentials.fetch/1` to tell `:error` (missing) from `{:ok, nil}` (null) and `{:error, reason}` (failure).
+Use one YAML mapping with unique string keys. Quote ambiguous strings and use `|` for multiline strings. Validation rejects unsupported constructs.
 
 ## Rails and deployment
 
-Copy Rails' `config/credentials.yml.enc` as-is and supply its matching key separately. Skip `init`: Rails can reopen files edited with Mix, and Elixir can read Rails edits. Use a single YAML mapping with unique string keys and plain data; see the [configuration and deployment guide](guides/usage.md) for the supported subset and environment-specific paths.
+For an existing Rails file, skip `init`: copy `config/credentials.yml.enc` as-is, supply its matching key separately, and run `mix credentials.validate`. Not all YAML accepted by Rails is supported.
 
-Supply the key via `EX_CREDENTIALS_MASTER_KEY`, `RAILS_MASTER_KEY`, or `config/master.key`. Both variables take precedence over the file; if both are nonblank, they must match. Never commit the key or include it in a release image. At runtime, place the encrypted file under the release working directory or configure a path. Ruby, Mix and build tools are not needed to run the release.
+At boot, supply the master key via `EX_CREDENTIALS_MASTER_KEY`, `RAILS_MASTER_KEY`, or a separate private `config/master.key` file. A compiled release needs neither Ruby nor Mix. The Mix write commands have [Unix-like prerequisites](guides/usage.md#edit-and-validate) and are tested on Linux. See the [usage guide](guides/usage.md) for Phoenix setup, snapshots, and deployment.
 
 | Mix command | What it does |
 | --- | --- |

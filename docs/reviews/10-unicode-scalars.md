@@ -1,7 +1,0 @@
-## Review
-
-- **Correct — Unicode booleans.** `lib/ex_credentials/yaml.ex:55–64,161–162` applies Unicode case folding only to plain scalars and matches the whole folded value. `falſe` and `oﬀ` resolve to `false`; `yeſ` resolves to `true`. Quoted forms stay literal, and `oﬃ` and `ｏｆｆ` stay strings. The fullwidth control distinguishes case folding from compatibility normalization.
-- **Correct — interoperability checks.** The standalone Ruby oracle and Elixir rich-fixture reader assert all seven values (`test/interop/rails_fixture.rb:94–97`, `test/interop/read_rails_helper.exs:18–57`). After Mix saves, a fresh ActiveSupport instance checks the booleans, quoted strings, and exact bytes; a separate Elixir subprocess checks the values and byte digest (`test/interop/cli_cases.rb:69–85`, `test/interop/read_rails_helper.exs:62–80`).
-- **Finding — P2, pre-existing neighboring mismatch.** Synthetic YAML `flag: yeſ\n\n  n\n` folds to the plain scalar `"yeſ\nn"`. Psych 5.1.2’s newline branch and line-anchored boolean regex resolve it to `true`; ExCredentials preserves the string (`psych/scalar_scanner.rb:43–53`, `lib/ex_credentials/yaml.ex:59–64`). ASCII `on` in place of `yeſ` has the same mismatch, so this is not a regression. Track it separately with a paired fixture. I found no neighboring mismatch for case-folded specials: Psych recognizes `.nan` and optionally signed `.inf` case-insensitively, and ExCredentials rejects those non-finite forms as documented.
-
-**Merge verdict: OK with notes.** Read-only source review; the parent runs the tests.

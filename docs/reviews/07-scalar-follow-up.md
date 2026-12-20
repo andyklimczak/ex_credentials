@@ -1,7 +1,0 @@
-## Review
-
-- **Correct:** The delta rejects valid Gregorian dates, malformed bare-dot exponents, and separators-only legacy integers. The existing fixtures check that representative impossible dates and times remain strings. I found no source-backed case where the new timestamp checks admit a Ruby `Time` or a raising form.
-- **Finding — P1:** `lib/ex_credentials/yaml.ex:191` rejects every timestamp with a tab in its date/time separator. For `2026-01-01 \t24:01:00Z`, Psych 5.1.2 and 5.2.3 split at the space, parse the clock, and preserve the original string when `Time.utc` raises `ArgumentError`. Reject tab-only separators, which can raise `NoMethodError`, but apply the existing range checks to mixed space/tab separators. Add a paired Ruby/Elixir regression.
-- **Finding — P2:** The pinned Psych 5.1.2 job and modern jobs provide runnable two-sided proof for the sampled numeric cases (`.github/workflows/ci.yml:70–94`, `test/interop/round_trip.rb:34–61`). The date/time rejection cases discard the Ruby configuration (`round_trip.rb:69–81`), so green runs do not prove which forms Ruby converts or which raise. Assert those Ruby outcomes and log `Psych::VERSION` for exact-version evidence.
-
-**Merge verdict: OK with notes.** Fix the mixed-separator case before release. Read-only review; tests were not run.

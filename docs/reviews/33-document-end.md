@@ -1,7 +1,0 @@
-## Review
-
-- **Correct:** The preamble check runs inside the existing size-, heap-, and time-bounded parser path. It rejects `...` only at column one before document content, when followed by whitespace or EOF. It skips comments, handles LF and CRLF, and leaves trailing markers and literal dots to yamerl. The parser still receives the original bytes. (`lib/ex_credentials/yaml.ex:22–26`, `lib/ex_credentials/yaml/tokens.ex:35–70,85–119`)
-- **Correct:** The Rails and Elixir reference checks independently verify rejection and compare parsed values and raw bytes for the accepted fixture. The CLI test requires a redacted failure, byte-for-byte unchanged ciphertext, and successful reopening by Rails. (`test/interop/round_trip.rb:70–73,109–119,215–219`, `test/interop/read_rails_helper.exs:166–170`, `test/interop/cli_cases.rb:119–132`)
-- **Finding: P2 — The BOM fixture does not directly exercise stripping a BOM immediately before the marker.** In `test/interop/round_trip.rb:71`, the intervening comment and CRLF reset the column state, so the test still passes if the detector scans the original text instead of the BOM-stripped text. Add `"\uFEFF...\r\nport: 443\r\n"` to the paired negative cases.
-
-**Merge verdict: OK with notes.** Read-only review against `cf70f6e`; tests were not executed. The affected checks are `test/interop/round_trip.rb` and `test/interop/cli_cases.rb`, both included in `bash scripts/verify`.

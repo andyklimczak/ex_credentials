@@ -1,10 +1,8 @@
-# ExCredentials contributor instructions
+# ExCredentials maintenance instructions
 
-This is a standalone Elixir library. Work only in this repository. Read `README.md` and `IMPLEMENTATION.md` before making changes. The checklist defines the release candidate; green scaffold tests are not completion.
+Work only in this repository. Read `README.md`, `CONTRIBUTING.md`, and `SECURITY.md` before changing behavior.
 
-- Support the Rails encrypted credentials format only. No proprietary format, fallback encryption or alternate secrets backend. Keep the public API small and usable without Phoenix or Ruby. Prefer maintained libraries and OTP primitives, not custom cryptography.
-- Work exclusively with generated synthetic values in isolated temporary directories. Never inspect, use, print, copy or commit real keys or application credentials. Never use ambient credentials for tests. Keep test environment changes local to the test and restore them. No external service calls with credentials.
-- Treat decrypted bytes and keys as secrets. No arbitrary object deserialization, evaluation of file contents, dynamic atom creation, secret-bearing errors, test diffs, logs or build artifacts. `mix credentials.show` is the explicit plaintext exception; test it with captured synthetic output only.
-- Add regression tests per behavior and execute them. Check the Ruby and Elixir sides independently and include negative controls. Keep compatibility claims tied to exact tested versions. Never loosen authentication or change expected data to get green results.
-- Keep `IMPLEMENTATION.md` concise. Mark a milestone complete only with runnable proof. Continue to the next unfinished milestone without waiting for a new prompt. If blocked, name the missing input and work on independent cases. Do not treat a checkpoint, a single direction of interoperability or a test count as the finish line.
-- Follow the current request for commit/push permission. Review staged paths and contents, including generated files and `.pi/` exclusions. Never commit keys, credential files, plaintext dumps, runtime state or dependency caches. Never force-push. No Hex publication, release, tags or changes to repository access without separate owner approval.
+- Support only the Rails encrypted credentials format. Keep the public API small, runtime independent of Ruby and Phoenix, and use OTP crypto and maintained dependencies. Do not weaken authentication, parsing, or error redaction.
+- Use synthetic credentials in disposable directories, never ambient keys or application files. Restore test environment changes. Keep keys and plaintext out of diagnostics, test diffs, Git, and build artifacts. `mix credentials.show` is the explicit plaintext exception; capture only synthetic output in tests.
+- Add and run regression tests for changed behavior. Verify format changes independently on both the Ruby and Elixir sides, with negative controls and exact version claims.
+- Follow the current request for commit and push permission. Review staged paths, excluding credentials, caches, and local agent state. Never force-push. Tags, releases, publication, and repository settings changes require separate owner approval.

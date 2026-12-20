@@ -7,7 +7,7 @@ defmodule ExCredentials.MixProject do
   def project do
     [
       app: :ex_credentials,
-      version: "0.1.0",
+      version: "0.1.1",
       elixir: "~> 1.19",
       deps: [
         {:yamerl, "== 0.10.0", runtime: false},

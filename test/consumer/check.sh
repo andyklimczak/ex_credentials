@@ -54,22 +54,47 @@ exercise() (
   test "$(git -C deps/ex_credentials rev-parse HEAD)" = "$rev"
   step "$app: initialize credentials" mix credentials.init
   git check-ignore -q config/master.key
+  if git check-ignore -q config/credentials.yml.enc; then
+    printf '%s\n' 'The encrypted file should not be ignored' >&2
+    return 1
+  fi
   cat > "$work/editor" <<'SH'
 #!/bin/sh
-exec cp -- "$SYNTHETIC_INPUT" "$1"
+awk '
+  $0 == "{}" {
+    while ((getline line < ENVIRON["SYNTHETIC_INPUT"]) > 0) print line
+    replaced++
+    next
+  }
+  { print }
+  END { if (replaced != 1) exit 1 }
+' "$1" > "$1.new" && mv -- "$1.new" "$1"
 SH
   chmod 700 "$work/editor"
   export SYNTHETIC_INPUT="$work/input" VISUAL="$work/editor"
-  printf 'mail:\n  enabled: false\n  region: local\n  address: null\n' > "$SYNTHETIC_INPUT"
-  step "$app: save the README mapping with Mix" mix credentials.edit
+  awk '/^```yaml$/ { example = 1; next } example && /^```$/ { exit } example { print }' \
+    "$repo/README.md" > "$SYNTHETIC_INPUT"
+  test -s "$SYNTHETIC_INPUT"
+  step "$app: replace the init placeholder with the README mapping" mix credentials.edit
   step "$app: validate the mapping" mix credentials.validate
+  if [[ $app == elixir_consumer ]]; then
+    mkdir -p config
+    cat > config/runtime.exs <<'ELIXIR'
+import Config
+config :elixir_consumer, :example_api_key, ExCredentials.fetch!([:example_service, :api_key])
+ELIXIR
+    step "$app: read the README key at boot" mix run -e '
+      unless Application.fetch_env!(:elixir_consumer, :example_api_key) == "fake-api-key-not-a-secret" do
+        raise "consumer runtime config did not match"
+      end
+    '
+    # Key-source negative controls must reach the lookup, not fail at boot.
+    mv config/runtime.exs "$work/elixir-runtime.exs"
+  fi
   step "$app: read required, optional and snapshot values" mix run -e '
-    unless ExCredentials.fetch!([:mail, :region]) == "local" and
-             ExCredentials.get(["mail", "enabled"], true) == false and
+    unless ExCredentials.fetch!([:example_service, :api_key]) == "fake-api-key-not-a-secret" and
              ExCredentials.get(:missing) == nil and
-             ExCredentials.fetch([:mail, :address]) == {:ok, nil} and
-             ExCredentials.fetch([:mail, :missing]) == :error and
-             match?({:ok, %{"region" => "local"}}, Map.fetch(ExCredentials.load!(), "mail")) do
+             match?(%{"example_service" => %{"api_key" => "fake-api-key-not-a-secret"}}, ExCredentials.load!()) do
       raise "consumer lookup did not match"
     end
   '
@@ -78,7 +103,7 @@ SH
   value=$(hex 64)
   key=$(hex 16)
   other=$(hex 16)
-  printf 'secret_key_base: "%s"\nmail: {enabled: false, region: migrated}\n' "$value" > "$SYNTHETIC_INPUT"
+  printf 'secret_key_base: "%s"\nexample_service: {api_key: migrated-fake-key}\nmail: {enabled: false, region: migrated, address: null}\n' "$value" > "$SYNTHETIC_INPUT"
   rails_dir="$work/rails-$app"
   mkdir "$rails_dir"
   printf '%s\n' "$key" > "$rails_dir/master.key"
@@ -92,7 +117,14 @@ SH
   cp "$rails_dir/credentials.yml.enc" config/credentials.yml.enc
   cp "$rails_dir/master.key" config/master.key
   lookup='unless ExCredentials.fetch!([:mail, :region]) == "migrated", do: raise("Rails migration lookup failed")'
-  step "$app: migrate via key file" mix run -e "$lookup"
+  step "$app: migrate via key file, preserving false and null" mix run -e "
+    $lookup
+    unless ExCredentials.get([\"mail\", \"enabled\"], true) == false and
+             ExCredentials.fetch([:mail, :address]) == {:ok, nil} and
+             ExCredentials.fetch([:mail, :missing]) == :error do
+      raise \"migrated consumer lookup did not match\"
+    end
+  "
   printf '%s\n' "$other" > config/master.key
   step "$app: Elixir environment key takes precedence" env EX_CREDENTIALS_MASTER_KEY="$key" mix run -e "$lookup"
   step "$app: Rails environment key takes precedence" env RAILS_MASTER_KEY="$key" mix run -e "$lookup"
@@ -104,13 +136,9 @@ SH
   cmp -s config/credentials.yml.enc "$rails_dir/credentials.yml.enc"
 
   if [[ $app == elixir_consumer ]]; then
-    mkdir -p config
-    cat > config/runtime.exs <<'ELIXIR'
-import Config
-config :elixir_consumer, :mail_region, ExCredentials.fetch!([:mail, :region])
-ELIXIR
-    runtime_value='Application.fetch_env!(:elixir_consumer, :mail_region)'
-    expected=$(printf '%s' migrated | sha256sum | cut -d ' ' -f 1)
+    mv "$work/elixir-runtime.exs" config/runtime.exs
+    runtime_value='Application.fetch_env!(:elixir_consumer, :example_api_key)'
+    expected=$(printf '%s' migrated-fake-key | sha256sum | cut -d ' ' -f 1)
   else
     ruby -e '
       path = "config/runtime.exs"

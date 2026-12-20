@@ -32,7 +32,7 @@ if [[ $(grep -o '{<<"name">>,<<"[^"]*">>}' "$work/metadata" | LC_ALL=C sort) != 
   printf '%s\n' 'unexpected Hex package dependencies' >&2
   exit 1
 fi
-for field in '{<<"name">>,<<"ex_credentials">>}.' '{<<"version">>,<<"0.1.0">>}.' \
+for field in '{<<"name">>,<<"ex_credentials">>}.' '{<<"version">>,<<"0.1.1">>}.' \
              '{<<"licenses">>,[<<"MIT">>]}.' '{<<"build_tools">>,[<<"mix">>]}.'; do
   if ! grep -Fqx "$field" "$work/metadata"; then
     printf '%s\n' 'unexpected Hex package metadata' >&2

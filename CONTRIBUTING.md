@@ -1,9 +1,21 @@
 # Contributing
 
-Run `bash scripts/verify` from a clean checkout with Elixir, OTP, Ruby and Bundler. Run `mix local.hex --force` and `mix local.rebar --force` if needed. The verification script uses Ruby only as an independent reference; it does not publish anything. After the gate installs the Ruby bundle, run `bash test/consumer/check.sh <full-commit-sha>` to install that revision from Git into fresh Elixir and Phoenix projects and verify their production releases. The consumer check downloads the Phoenix generator and dependencies and removes its temporary projects when done.
+ExCredentials is a standalone Elixir library for the Rails encrypted credentials format. Keep the public API small and usable without Phoenix or Ruby. Use OTP crypto and maintained dependencies. Do not weaken authentication or error redaction or add arbitrary deserialization, evaluation, or atoms derived from file contents.
 
-- Read [AGENTS.md](https://github.com/andyklimczak/ex_credentials/blob/master/AGENTS.md) and the [implementation checklist](https://github.com/andyklimczak/ex_credentials/blob/master/IMPLEMENTATION.md).
-- Use generated, disposable credentials in isolated temporary directories. Never use a developer's application files or ambient master keys, even for reproduction. Do not echo plaintext or keys on failures.
-- Add positive and negative regression tests. For changes to formatting or file selection, verify with the real Rails or ActiveSupport reference and report the exact versions used.
-- Changes must preserve the single Rails credentials format and must not weaken authentication or error redaction.
-- For vulnerability reporting, follow [Security](SECURITY.md), not the public issue tracker.
+## Verify a change
+
+Run the following from a clean checkout on Linux with supported Elixir/OTP, Ruby, and Bundler:
+
+```sh
+mix local.hex --force
+mix local.rebar --force
+bash scripts/verify
+```
+
+The gate checks formatting, compilation, ExUnit, interoperability with ActiveSupport and the Rails CLI, release startup, HexDocs, and the unpacked Hex package. Ruby is an independent test reference, not a runtime dependency. The package checks build locally without publishing anything.
+
+For install, onboarding, or deployment changes, also run `bash test/consumer/check.sh <full-commit-sha>` after the gate initializes the Ruby bundle. Pass a local Git URL as the optional second argument to test an unpushed commit. The script installs that revision into disposable Elixir and Phoenix projects and boots their production releases. CI also tests the package and release in a minimal Linux image without Ruby, native build tools, or libyaml.
+
+Add regression tests for changed behavior, including negative controls. For Rails-format or file-selection changes, check both directions with the Ruby reference and report exact versions tested. Use only generated credentials in isolated temporary directories; clear ambient master-key variables and avoid exposing even test plaintext or keys on failures. Never commit keys, application credentials, plaintext dumps, or local caches.
+
+For vulnerability reporting, follow [Security](SECURITY.md), not the public issue tracker.

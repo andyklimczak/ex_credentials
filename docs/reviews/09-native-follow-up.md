@@ -1,9 +1,0 @@
-## Review
-
-- **Correct — spaced build path blocker resolved.** `Makefile:15–27` uses a literal phony `all` target and keeps the Mix path in quoted shell arguments, so Make no longer splits it into targets. `test/release/smoke.sh:11,65,92–119` builds into a fresh `build with spaces` directory and boots the release from that same path. The boot reads a synthetic credential through the NIF during `runtime.exs`; the wrong-key control must fail.
-- **Correct — build prerequisites.** `README.md:9` names `erl_nif.h` and the matching `erlang-dev` package where OTP headers are split. `elixir_make` supplies the running OTP’s include directory (`deps/elixir_make/lib/elixir_make/compiler.ex:190–214`), and `Makefile:8–13,21–26` uses `pkg-config` for libyaml and selects Darwin linker flags on macOS. The README correctly labels macOS as unverified in CI; the release smoke runs on Ubuntu (`.github/workflows/ci.yml:13,40`).
-- **Correct — native bounds and YAML parity.** The adapter enforces the 4 MiB input cap before initializing libyaml and the 64-collection depth cap before appending an over-limit event. It constructs terms from fixed atoms and length-delimited scalar copies, releases libyaml allocations, and does not expose parser diagnostics (`c_src/yaml_events.c:7–28,50–139`). The paired Rails/Elixir checks cover empty documents, Unicode line breaks, escaped versus raw controls, and invalid YAML version directives (`test/interop/round_trip.rb:27–53`).
-
-No issues found.
-
-**Merge verdict: OK.** This was a read-only review of the `e3c205d` checkout, not a committed-range audit. I did not rerun the parent’s clean-checkout verification or hosted CI.

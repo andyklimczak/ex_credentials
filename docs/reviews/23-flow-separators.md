@@ -1,7 +1,0 @@
-## Review
-
-- **Correct:** The check matches the source position of a yamerl mapping-value token immediately after a plain scalar, so it does not reject quoted keys, omitted values, or `:}` inside scalar text. The position calculation matches yamerl’s codepoint columns, initial BOM handling, CRLF handling, and one-column separation tabs; leading tabs remain rejected by the existing guard. See `lib/ex_credentials/yaml/tokens.ex:22–31,92–113,151–161` and `deps/yamerl/src/yamerl_parser.erl:226–234,534–558,629–665,1817–1824`.
-- **Correct:** The CLI regression checks both `{a:}` and `[a:]` for a redacted error, byte-identical ciphertext, and successful Rails reopening. Validation occurs before the writer stages a replacement. See `test/interop/cli_cases.rb:118–129` and `lib/ex_credentials/writer.ex:103–112`.
-- **Finding — P1:** The new prepass can exhaust the worker heap on valid YAML with very few tokens. At `lib/ex_credentials/yaml/tokens.ex:92–98`, one `:}` inside a quoted value causes the entire document to be split and eagerly indexed. For example, three million blank lines followed by `x: "{a:}"` is below 4 MiB, but the indexed list alone requires more than 15 million heap words, exceeding the 12-million-word cap before tokenization (`tokens.ex:19,45,54–55`). The previous chunked scanner did not retain the blank lines. Replace the eager prepass with an incremental source-position lookup and add a synthetic low-token regression.
-
-**Merge verdict: OK with notes.** Read-only source review; no suites rerun.
