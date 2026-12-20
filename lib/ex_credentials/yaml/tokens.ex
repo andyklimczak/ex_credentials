@@ -20,6 +20,7 @@ defmodule ExCredentials.YAML.Tokens do
   @raw_controls ~r/[^\x09\x0A\x0D\x20-\x7E\x85\x{A0}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u
   @surrogate_escape ~r/(?<!\\)(?:\\\\)*+\\(?:u|U0000)[dD][89a-fA-F][[:xdigit:]]{2}/
   @leading_tab ~r/(?:\A(?:\x{FEFF})?|[\r\n]) *+\t/u
+  @tight_colon ~r/:[,\[\]{}]/
 
   def decode(text, build) do
     cond do
@@ -80,9 +81,38 @@ defmodule ExCredentials.YAML.Tokens do
   end
 
   defp tokenize(text) do
-    state = :yamerl_parser.new(:credentials, token_fun: token_fun([], 0, 0, 0))
+    source =
+      if Regex.match?(@tight_colon, text), do: {String.replace_prefix(text, "\uFEFF", ""), 1, 1}
+
+    state = :yamerl_parser.new(:credentials, token_fun: token_fun([], 0, 0, 0, source, false))
     feed(text, state)
   end
+
+  # yamerl permits tight colons after plain keys that Psych rejects. Check
+  # only scanner-identified mapping indicators, with a forward-only source
+  # cursor that counts codepoints and does not allocate a line index.
+  defp separator!(nil, _, _), do: nil
+
+  defp separator!({text, line, column} = source, line, column) do
+    if match?(<<?:, next, _::binary>> when next in ~c",[]{}", text), do: throw(:invalid_yaml)
+    source
+  end
+
+  defp separator!({_, line, column}, target_line, target_column)
+       when line > target_line or (line == target_line and column > target_column),
+       do: throw(:invalid_yaml)
+
+  defp separator!({<<>>, _, _} = source, _, _), do: source
+
+  defp separator!({<<"\r\n", rest::binary>>, line, _}, target_line, target_column),
+    do: separator!({rest, line + 1, 1}, target_line, target_column)
+
+  defp separator!({<<break, rest::binary>>, line, _}, target_line, target_column)
+       when break in [?\r, ?\n],
+       do: separator!({rest, line + 1, 1}, target_line, target_column)
+
+  defp separator!({<<_::utf8, rest::binary>>, line, column}, target_line, target_column),
+    do: separator!({rest, line, column + 1}, target_line, target_column)
 
   defp feed(<<chunk::binary-size(@chunk_bytes), rest::binary>>, state) do
     {:continue, state} = :yamerl_parser.next_chunk(state, chunk)
@@ -108,7 +138,7 @@ defmodule ExCredentials.YAML.Tokens do
     if queued > @max_tokens, do: throw(:yaml_complexity_limit)
   end
 
-  defp token_fun(events, depth, docs, count) do
+  defp token_fun(events, depth, docs, count, source, plain_key?) do
     fn
       :result ->
         Enum.reverse(events)
@@ -117,8 +147,18 @@ defmodule ExCredentials.YAML.Tokens do
         throw(:yaml_complexity_limit)
 
       token ->
+        source =
+          case token do
+            {:yamerl_mapping_value, line, column} when plain_key? ->
+              separator!(source, line, column)
+
+            _ ->
+              source
+          end
+
         {events, depth, docs} = event(token, events, depth, docs)
-        {:ok, token_fun(events, depth, docs, count + 1)}
+        plain? = match?({:yamerl_scalar, _, _, _, _, :plain, [_ | _]}, token)
+        {:ok, token_fun(events, depth, docs, count + 1, source, plain?)}
     end
   end
 

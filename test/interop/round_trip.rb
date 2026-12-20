@@ -56,6 +56,11 @@ syntax_cases = {
   "%YAML 1.1\n%YAML 1.2\n---\ntoken: value\n" => "unsupported_yaml",
   "%YAML 1.1\ntoken: value\n" => "unsupported_yaml",
   "token: %word\n" => "invalid_yaml",
+  "x: {a:}" => "invalid_yaml",
+  "x: [a:]" => "invalid_yaml",
+  "x: {a:, b: 1}" => "invalid_yaml",
+  "x: {a:[]}" => "invalid_yaml",
+  "\uFEFF# comment\r\nx: {é:}\r\n" => "invalid_yaml",
   "token: |\n  \t\n" => "unsupported_yaml",
   "token: \"\\uD83D\\uDE03\"\n" => "invalid_yaml",
   "token: \"\\U0000D83D\\U0000DE03\"\n" => "invalid_yaml",
@@ -74,6 +79,14 @@ syntax_cases.each do |text, kind|
     abort "Expected Rails to reject invalid YAML syntax" unless rejected
     check(path, key_path, kind)
   end
+end
+
+flow = "spaced: {a: }\ninline_list: [a: ]\nquoted: {\"a\":}\nquoted_list: [\"a\":[]]\nomitted: {a, b}\ntext: \"{a:}\"\n"
+RailsFixture.with_credentials(flow) do |config, path, key_path|
+  expected = {spaced: {a: nil}, inline_list: [{a: nil}], quoted: {a: nil},
+    quoted_list: [{a: []}], omitted: {a: nil, b: nil}, text: "{a:}"}
+  abort "Rails flow mapping controls differ" unless config.config == expected
+  check(path, key_path, "flow_separators", flow.b)
 end
 
 # Preserve exact Rails behavior on the reference side while refusing syntax

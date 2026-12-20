@@ -105,6 +105,20 @@ case {kind, ExCredentials.load(opts)} do
 
     check_bytes.()
 
+  {"flow_separators", {:ok, data}} ->
+    expected = %{
+      "spaced" => %{"a" => nil},
+      "inline_list" => [%{"a" => nil}],
+      "quoted" => %{"a" => nil},
+      "quoted_list" => [%{"a" => []}],
+      "omitted" => %{"a" => nil, "b" => nil},
+      "text" => "{a:}"
+    }
+
+    unless data === expected, do: raise("Rails flow mapping controls differ")
+
+    check_bytes.()
+
   {"unsupported_yaml_bytes", {:error, :unsupported_yaml}} ->
     check_bytes.()
 

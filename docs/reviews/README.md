@@ -26,6 +26,8 @@ These are the saved reports from fresh read-only reviewers. They concern synthet
 | [19 — Pure BEAM architecture](19-beam-architecture.md) | Pinned yamerl because the warning checks use its shipped record. Preserved depth errors and tested byte, depth and token boundaries. |
 | [20 — Pure BEAM delivery](20-beam-delivery.md) | Isolated Hex/Rebar state, asserted a pure package manifest, and added a minimal-environment consumer gate without native tools or libyaml. |
 | [21 — Pure BEAM follow-up](21-beam-follow-up.md) | Closed empty-tag, eight-digit surrogate, and first-line BOM/tab cases; checked exact size and token limits. |
-| [22 — Pure BEAM boundary](22-beam-boundary.md) | Confirmed the final corrections and minimal consumer gate. Budget assertions now report only booleans on failure. |
+| [22 — Pure BEAM boundary](22-beam-boundary.md) | Confirmed the initial adapter corrections and minimal consumer gate. Budget assertions report only booleans on failure. |
+| [23 — Flow separators](23-flow-separators.md) | Paired Psych fixtures reject tight separators after plain keys. Replaced the proposed line index with a forward-only cursor and tested three million blank lines. |
+| [24 — Flow cursor recheck](24-flow-cursor.md) | Confirmed scanner coordinate alignment, bounded cursor traversal, and preservation of Rails-readable ciphertext on rejected edits. |
 
 The code and reproducible proof are in [IMPLEMENTATION.md](../../IMPLEMENTATION.md). No report represents publication approval.

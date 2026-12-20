@@ -272,6 +272,12 @@ defmodule ExCredentials.RuntimeTest do
     assert_result(ExCredentials.YAML.parse(comment <> " "), {:error, :file_too_large})
   end
 
+  test "mapping separator checks do not index every line" do
+    prefix = String.duplicate("\n", 3_000_000)
+    assert_result(ExCredentials.YAML.parse(prefix <> ~s(a: "{b:}")), {:ok, %{"a" => "{b:}"}})
+    assert_result(ExCredentials.YAML.parse(prefix <> "a: {b:}"), {:error, :invalid_yaml})
+  end
+
   defp assert_result(actual, expected) do
     equal? = actual === expected
     assert equal?, "credential result differs from expected"
