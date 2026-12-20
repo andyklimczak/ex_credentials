@@ -163,6 +163,10 @@ case {kind, ExCredentials.load(opts)} do
     unless data === expected, do: raise("Rails literal header or tab controls differ")
     check_bytes.()
 
+  {"bom_control", {:ok, data}} ->
+    unless data === %{"port" => 443}, do: raise("Rails BOM control differs")
+    check_bytes.()
+
   {"trailing_document_end", {:ok, data}} ->
     unless data === %{"port" => 443, "..." => "label", "notes" => "...\n"},
       do: raise("Rails trailing document marker control differs")

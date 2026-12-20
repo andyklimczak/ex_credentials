@@ -38,5 +38,6 @@ These are the saved reports from fresh read-only reviewers. They concern synthet
 | [31 — Block indicators](31-block-indicators.md) | Confirmed source checks for literal modifiers, indicator tabs, and explicit-key indentation; documented the equal-indent literal-key exception. |
 | [32 — Explicit value tabs](32-explicit-value-tabs.md) | Confirmed rejection of tabs after explicit block value indicators, preservation of ordinary separators, and byte-identical ciphertext after rejected edits. |
 | [33 — Document-end marker](33-document-end.md) | Confirmed the bounded preamble check and rejected-edit safety. Added the direct BOM-before-marker regression and verified it against both local Psych versions. |
+| [34 — BOM and document start](34-bom-document-start.md) | Confirmed rejection of an initial BOM immediately before `---`, retained valid BOM-prefixed mappings, and checked unchanged ciphertext after a rejected edit. |
 
 The code and reproducible proof are in [IMPLEMENTATION.md](../../IMPLEMENTATION.md). No report represents publication approval.

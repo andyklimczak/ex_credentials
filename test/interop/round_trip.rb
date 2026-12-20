@@ -67,6 +67,8 @@ syntax_cases = {
   "x: {a: [] ? b}" => "unsupported_yaml",
   "x: [a: ? b]" => "unsupported_yaml",
   "x: {a: null,\n  b: ? c: value}" => "unsupported_yaml",
+  "\uFEFF---\nport: 443\n" => "invalid_yaml",
+  "\uFEFF---\r\nport: 443\r\n" => "invalid_yaml",
   "...\nport: 443\n" => "invalid_yaml",
   "\uFEFF...\r\nport: 443\r\n" => "invalid_yaml",
   "\uFEFF# comment\r\n...\t# ends nothing\r\nport: 443\r\n" => "invalid_yaml",
@@ -211,6 +213,20 @@ RailsFixture.with_credentials(header_and_tabs) do |config, path, key_path|
     value: "shown", key: "value", tab_value: "left\tright"}
   abort "Rails literal header or tab controls differ" unless config.config == expected
   check(path, key_path, "literal_header_and_tabs", header_and_tabs.b)
+end
+
+# Psych treats this inline form as a mapping key, not a document marker.
+RailsFixture.with_credentials("\uFEFF--- {port: 443}") do |config, path, key_path|
+  abort "Rails same-line BOM interpretation differs" unless config.config == {:"--- {port" => "443}"}
+  check(path, key_path, "invalid_yaml")
+end
+
+bom_controls = ["\uFEFFport: 443\n", "\uFEFF# comment\n---\nport: 443\n", "\uFEFF\n---\nport: 443\n", "---\nport: 443\n"]
+bom_controls.each do |text|
+  RailsFixture.with_credentials(text) do |config, path, key_path|
+    abort "Rails BOM control differs" unless config.config == {port: 443}
+    check(path, key_path, "bom_control", text.b)
+  end
 end
 
 document_end = "# ... in a comment\n---\nport: 443\n\"...\": label\nnotes: |\n  ...\n...\n"

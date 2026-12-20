@@ -83,6 +83,12 @@ defmodule ExCredentials.YAML.Tokens do
   end
 
   defp tokenize(text) do
+    # yamerl strips the initial BOM before checking for `---`; Psych can
+    # instead treat the marker as plain content on that same line.
+    if match?("\uFEFF---", text) or
+         match?(<<"\uFEFF---", next, _::binary>> when next in ~c" \t\r\n", text),
+       do: throw(:invalid_yaml)
+
     without_bom = String.replace_prefix(text, "\uFEFF", "")
 
     # yamerl emits no event for a document-end marker before the first
