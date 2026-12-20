@@ -37,5 +37,6 @@ These are the saved reports from fresh read-only reviewers. They concern synthet
 | [30 — Inline explicit keys](30-inline-explicit-keys.md) | Confirmed safe refusal of explicit inline keys, preserving implicit null entries, quoted text, and Rails-readable ciphertext. |
 | [31 — Block indicators](31-block-indicators.md) | Confirmed source checks for literal modifiers, indicator tabs, and explicit-key indentation; documented the equal-indent literal-key exception. |
 | [32 — Explicit value tabs](32-explicit-value-tabs.md) | Confirmed rejection of tabs after explicit block value indicators, preservation of ordinary separators, and byte-identical ciphertext after rejected edits. |
+| [33 — Document-end marker](33-document-end.md) | Confirmed the bounded preamble check and rejected-edit safety. Added the direct BOM-before-marker regression and verified it against both local Psych versions. |
 
 The code and reproducible proof are in [IMPLEMENTATION.md](../../IMPLEMENTATION.md). No report represents publication approval.

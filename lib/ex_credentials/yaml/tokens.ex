@@ -83,10 +83,40 @@ defmodule ExCredentials.YAML.Tokens do
   end
 
   defp tokenize(text) do
-    source = {String.replace_prefix(text, "\uFEFF", ""), 1, 1}
-    callback = token_fun([], 0, 0, 0, {source, [], nil})
+    without_bom = String.replace_prefix(text, "\uFEFF", "")
+
+    # yamerl emits no event for a document-end marker before the first
+    # document. Check just the preamble; trailing markers are unaffected.
+    if :binary.match(without_bom, "...") != :nomatch and leading_end?(without_bom, true),
+      do: throw(:invalid_yaml)
+
+    callback = token_fun([], 0, 0, 0, {{without_bom, 1, 1}, [], nil})
     feed(text, :yamerl_parser.new(:credentials, token_fun: callback))
   end
+
+  defp leading_end?("...", true), do: true
+  defp leading_end?(<<"...", next, _::binary>>, true) when next in ~c" \t\r\n", do: true
+
+  defp leading_end?(<<newline, rest::binary>>, _) when newline in [?\r, ?\n],
+    do: leading_end?(rest, true)
+
+  defp leading_end?(<<space, rest::binary>>, _) when space in [?\s, ?\t],
+    do: leading_end?(rest, false)
+
+  defp leading_end?(<<"\uFEFF", rest::binary>>, _), do: leading_end?(rest, false)
+
+  defp leading_end?(<<?#, rest::binary>>, _) do
+    case :binary.match(rest, ["\n", "\r"]) do
+      {offset, 1} ->
+        next = offset + 1
+        leading_end?(binary_part(rest, next, byte_size(rest) - next), true)
+
+      :nomatch ->
+        false
+    end
+  end
+
+  defp leading_end?(_, _), do: false
 
   # The forward-only cursor uses yamerl's codepoint columns and does not
   # allocate a line index. Only actual separators (not the tokens yamerl

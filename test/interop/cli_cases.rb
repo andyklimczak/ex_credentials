@@ -124,7 +124,7 @@ Dir.mktmpdir("ex-credentials-cli-") do |dir|
     "#{marker}: {a:}", "#{marker}: [a:]", "#{marker}: [a:?]", "#{marker}: {a:?}",
     "first:\n#{marker}\nsecond: ok\n", "first:\n\"#{marker}\"\nsecond: ok\n",
     "x: | +\n  #{marker}\n", "x:\n  -\t#{marker}\n", "?\na\n: #{marker}\n",
-    "? key\n:\t#{marker}\n", "? key\n: \t#{marker}\n"].each do |text|
+    "? key\n:\t#{marker}\n", "? key\n: \t#{marker}\n", "...\nport: 443\nproof: #{marker}\n"].each do |text|
     File.binwrite(input, text)
     mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "write", input)), failure: "valid UTF-8 YAML", redact: [marker])
     abort "Invalid YAML syntax replaced ciphertext" unless File.binread(shared_content) == saved

@@ -163,6 +163,12 @@ case {kind, ExCredentials.load(opts)} do
     unless data === expected, do: raise("Rails literal header or tab controls differ")
     check_bytes.()
 
+  {"trailing_document_end", {:ok, data}} ->
+    unless data === %{"port" => 443, "..." => "label", "notes" => "...\n"},
+      do: raise("Rails trailing document marker control differs")
+
+    check_bytes.()
+
   {"unsupported_yaml_bytes", {:error, :unsupported_yaml}} ->
     check_bytes.()
 

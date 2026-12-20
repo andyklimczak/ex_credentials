@@ -67,6 +67,11 @@ syntax_cases = {
   "x: {a: [] ? b}" => "unsupported_yaml",
   "x: [a: ? b]" => "unsupported_yaml",
   "x: {a: null,\n  b: ? c: value}" => "unsupported_yaml",
+  "...\nport: 443\n" => "invalid_yaml",
+  "\uFEFF...\r\nport: 443\r\n" => "invalid_yaml",
+  "\uFEFF# comment\r\n...\t# ends nothing\r\nport: 443\r\n" => "invalid_yaml",
+  "# comment\n\uFEFF\n...\nport: 443\n" => "invalid_yaml",
+  "..." => "invalid_yaml",
   "x: | +\n  hello\n" => "invalid_yaml",
   "x: |2 -\n  hello\n" => "invalid_yaml",
   "x:\n  -\titem\n" => "invalid_yaml",
@@ -206,6 +211,12 @@ RailsFixture.with_credentials(header_and_tabs) do |config, path, key_path|
     value: "shown", key: "value", tab_value: "left\tright"}
   abort "Rails literal header or tab controls differ" unless config.config == expected
   check(path, key_path, "literal_header_and_tabs", header_and_tabs.b)
+end
+
+document_end = "# ... in a comment\n---\nport: 443\n\"...\": label\nnotes: |\n  ...\n...\n"
+RailsFixture.with_credentials(document_end) do |config, path, key_path|
+  abort "Rails trailing document marker control differs" unless config.config == {port: 443, :"..." => "label", notes: "...\n"}
+  check(path, key_path, "trailing_document_end", document_end.b)
 end
 
 dash_key = "items:\n- one\n-next: ok\n"
