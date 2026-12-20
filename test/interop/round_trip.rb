@@ -72,6 +72,9 @@ syntax_cases = {
   "x:\n  -\titem\n" => "invalid_yaml",
   "x:\n  - \titem\n" => "invalid_yaml",
   "?\ta\n: b\n" => "invalid_yaml",
+  "? key\n:\tvalue\n" => "invalid_yaml",
+  "? key\n: \tvalue\n" => "invalid_yaml",
+  "outer:\n  ? \"key\"\n  : \tvalue\n" => "invalid_yaml",
   "?\na\n: b\n" => "invalid_yaml",
   "?\n\"a\"\n: b\n" => "invalid_yaml",
   "first:\nvalue\nsecond: ok\n" => "invalid_yaml",
@@ -197,9 +200,10 @@ RailsFixture.with_credentials(explicit_keys) do |config, path, key_path|
   check(path, key_path, "explicit_string_keys", explicit_keys.b)
 end
 
-header_and_tabs = "keep: |+ # note\n  first\nstrip: !!str |2-\n  second\ncomment: |# note\n  third\nitems:\n  - left\tright\nvalue:\tshown\n"
+header_and_tabs = "keep: |+ # note\n  first\nstrip: !!str |2-\n  second\ncomment: |# note\n  third\nitems:\n  - left\tright\nvalue:\tshown\n? key\n: value\n? tab_value\n: left\tright\n"
 RailsFixture.with_credentials(header_and_tabs) do |config, path, key_path|
-  expected = {keep: "first\n", strip: "second", comment: "third\n", items: ["left\tright"], value: "shown"}
+  expected = {keep: "first\n", strip: "second", comment: "third\n", items: ["left\tright"],
+    value: "shown", key: "value", tab_value: "left\tright"}
   abort "Rails literal header or tab controls differ" unless config.config == expected
   check(path, key_path, "literal_header_and_tabs", header_and_tabs.b)
 end

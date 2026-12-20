@@ -21,7 +21,7 @@ defmodule ExCredentials.YAML.Tokens do
   @surrogate_escape ~r/(?<!\\)(?:\\\\)*+\\(?:u|U0000)[dD][89a-fA-F][[:xdigit:]]{2}/
   @leading_tab ~r/(?:\A(?:\x{FEFF})?|[\r\n]) *+\t/u
   @flow_delimiters ~c",[]{}"
-  @indicator_tab ~r/\A[-?] *\t/
+  @indicator_tab ~r/\A[-?:] *\t/
   @literal_header ~r/\A\|(?:[+-][1-9]?|[1-9][+-]?)?[ \t]*(?:[#\r\n]|\z)/
 
   def decode(text, build) do
@@ -168,6 +168,10 @@ defmodule ExCredentials.YAML.Tokens do
     {text, _, _} = source = seek!(source, line, column)
     inline? = inline?(parents)
 
+    # A colon at the block mapping's indentation is the explicit value
+    # indicator. Unlike an ordinary `key:` separator, it disallows tabs.
+    if match?([{:block, :mapping, ^column} | _], parents), do: reject_indicator_tab!(text)
+
     case text do
       <<?:, next, _::binary>>
       when next in @flow_delimiters and (not inline? or style == :plain) ->
@@ -191,8 +195,12 @@ defmodule ExCredentials.YAML.Tokens do
 
   defp block_indicator!(source, line, column) do
     {text, _, _} = source = seek!(source, line, column)
-    if Regex.match?(@indicator_tab, text), do: throw(:invalid_yaml)
+    reject_indicator_tab!(text)
     source
+  end
+
+  defp reject_indicator_tab!(text) do
+    if Regex.match?(@indicator_tab, text), do: throw(:invalid_yaml)
   end
 
   # Modifiers must be adjacent to the literal indicator, not separated

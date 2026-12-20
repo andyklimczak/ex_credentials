@@ -155,7 +155,9 @@ case {kind, ExCredentials.load(opts)} do
       "strip" => "second",
       "comment" => "third\n",
       "items" => ["left\tright"],
-      "value" => "shown"
+      "value" => "shown",
+      "key" => "value",
+      "tab_value" => "left\tright"
     }
 
     unless data === expected, do: raise("Rails literal header or tab controls differ")
