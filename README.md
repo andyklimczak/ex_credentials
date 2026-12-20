@@ -6,7 +6,7 @@ Store encrypted YAML credentials for any Elixir or Phoenix application. ExCreden
 
 ## Read credentials at runtime
 
-1. If migrating from Rails, copy `config/credentials.yml.enc` to the same path in your Elixir project. See the Mix commands below for the planned greenfield workflow.
+1. Run `mix credentials.init` in a new project, or copy your existing Rails `config/credentials.yml.enc` to the same path without re-encrypting it.
 2. Provide its matching `config/master.key` locally or set `EX_CREDENTIALS_MASTER_KEY`. `RAILS_MASTER_KEY` is an equivalent source for existing Rails setups. If both variables are nonblank they must match; otherwise loading fails without revealing either value. Environment variables take precedence over the key file. Keep keys out of Git and release artifacts. Use separate keys for development and production.
 3. Read configuration at runtime:
 
@@ -29,7 +29,7 @@ Phoenix is optional. Each call reads the current file; `ExCredentials.load/1` re
 
 For lookups in `config/runtime.exs`, set path options in `config/config.exs`, or pass them directly to `load/1` in the runtime file. A `config` declaration in `runtime.exs` is not applied until that file finishes evaluating. Relative paths are based on `:root` (the working directory by default), not the Mix environment. With `:environment` selected, `config/credentials/<environment>.yml.enc` and the matching `.key` each take precedence over their shared defaults when present. An invalid file, invalid key or dangling symlink does not trigger fallback. Override either choice explicitly with `:content_path` or `:key_path`.
 
-## Intended commands
+## Mix commands
 
 ```sh
 mix credentials.init                   # new projects only
@@ -39,7 +39,7 @@ mix credentials.validate               # check without printing values
 mix credentials.show                   # intentionally prints plaintext
 ```
 
-Do not run `show` in CI, shared terminals, session recordings or bug reports. Editing should preserve comments, formatting and unchanged bytes. A file saved in Elixir must remain readable and editable by Rails.
+Do not run `show` in CI, shared terminals, session recordings or bug reports. `edit` requires an existing file and a blocking editor. An unsuccessful editor or invalid YAML leaves the encrypted original unchanged; a no-op leaves the ciphertext untouched. Comments, formatting and line endings are preserved as saved by the editor. The `--root`, `--content-path` and `--key-path` options work with all four commands. With `--environment` (or `-e`), `init` and `edit` target the environment-specific paths; `show` and `validate` use the same fallback rules as runtime reads.
 
 ## Development
 

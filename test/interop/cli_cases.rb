@@ -1,0 +1,103 @@
+# frozen_string_literal: true
+
+require_relative "harness"
+
+Dir.mktmpdir("ex-credentials-cli-") do |dir|
+  temp = File.join(dir, "editor-temp")
+  FileUtils.mkdir(temp, mode: 0o700)
+  # All children use a private empty temp root so cleanup is observable.
+  child_env = { "TMPDIR" => temp }
+  input = File.join(dir, "synthetic-editor-input")
+  marker = "synthetic-secret-#{SecureRandom.hex(12)}"
+  custom_env_content = File.join(dir, "config/credentials/staging.yml.enc")
+  custom_env_key = File.join(dir, "config/credentials/staging.key")
+  shared_content = File.join(dir, "config/credentials.yml.enc")
+  shared_key = File.join(dir, "config/master.key")
+
+  mix_credentials("init", dir, env: child_env)
+  abort "Mix generated key permissions are unsafe" unless File.stat(shared_key).mode & 0o777 == 0o600
+  abort "Mix initialized credentials unreadable in Rails" unless reference(shared_content, shared_key).config.empty?
+  original_ciphertext = File.binread(shared_content)
+  original_key = File.binread(shared_key)
+  mix_credentials("init", dir, env: child_env, failure: "already exists")
+  abort "Mix init changed existing credentials" unless File.binread(shared_content) == original_ciphertext && File.binread(shared_key) == original_key
+
+  # If only a key exists, keep it byte-for-byte and use it; a second write of
+  # identical initial plaintext must still use a fresh nonce.
+  second = File.join(dir, "second.enc")
+  mix_credentials("init", dir, "--content-path", second, env: child_env)
+  abort "Existing key replaced" unless File.binread(shared_key) == original_key
+  abort "Independent nonces should differ" if File.binread(second).split("--")[1] == original_ciphertext.split("--")[1]
+  abort "Second Mix init unreadable in Rails" unless reference(second, shared_key).config.empty?
+
+  mix_credentials("validate", dir, "-e", "staging", env: child_env)
+  mix_credentials("init", dir, "--environment", "staging", env: child_env)
+  abort "Environment-specific files missing" unless File.exist?(custom_env_key) && reference(custom_env_content, custom_env_key).config.empty?
+  mix_credentials("validate", dir, "--environment", "staging", env: child_env)
+
+  # Greenfield with an environment key: do not generate a key file.
+  env_content = File.join(dir, "env-source.enc")
+  absent_key = File.join(dir, "must-not-be-created.key")
+  hex = ActiveSupport::EncryptedFile.generate_key
+  env_only = child_env.merge("EX_CREDENTIALS_MASTER_KEY" => hex)
+  mix_credentials("init", dir, "--content-path", env_content, "--key-path", absent_key, env: env_only, redact: [hex])
+  abort "Unexpected key file" if File.exist?(absent_key)
+  File.write(absent_key, hex, perm: 0o600)
+  abort "Env-only init unreadable in Rails" unless reference(env_content, absent_key).config.empty?
+
+  # Start again with a genuinely Rails-authored document, then edit from Mix.
+  reference(shared_content, shared_key).write(RailsFixture::YAML_TEXT)
+  check(shared_content, shared_key, "rich", RailsFixture::YAML_TEXT.b)
+  rails_ciphertext = File.binread(shared_content)
+  mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "nothing")))
+  abort "No-op edited ciphertext" unless File.binread(shared_content) == rails_ciphertext
+
+  # Include an LF-free final line and Unicode to check literal byte preservation.
+  changed = (RailsFixture::YAML_TEXT + "# keep this last comment ☃\nproof: #{marker}").b
+  File.binwrite(input, changed)
+  mix_credentials("edit", dir, env: child_env.merge("VISUAL" => editor(dir, "replace", input), "EDITOR" => "missing-editor"), redact: [marker, original_key.strip])
+  read_by_rails = reference(shared_content, shared_key)
+  abort "Rails did not read exact edited bytes" unless read_by_rails.read.b == changed && read_by_rails.config[:proof] == marker
+  shown = mix_credentials("show", dir, env: child_env)
+  abort "Mix show changed plaintext bytes" unless shown == changed
+  mix_credentials("validate", dir, env: child_env, redact: [marker, original_key.strip])
+
+  # Rails edits through its actual ActiveSupport editor pathway, not Elixir.
+  returned = "# Rails edit ⚡\n".b + RailsFixture::YAML_TEXT.b
+  reference(shared_content, shared_key).change { |file| file.binwrite(returned) }
+  check(shared_content, shared_key, "rich", returned)
+  saved = File.binread(shared_content)
+
+  File.binwrite(input, "#{marker}: [unclosed")
+  mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "write", input)), failure: "valid UTF-8 YAML", redact: [marker])
+  File.binwrite(input, changed)
+  %w[cancel signal].each do |action|
+    mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, action, input)), failure: "editor did not finish successfully", redact: [marker])
+  end
+  mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "remove")), failure: "edited file is unavailable")
+  mix_credentials("edit", dir, env: child_env, failure: "VISUAL or EDITOR")
+  abort "A failed edit changed ciphertext" unless File.binread(shared_content) == saved
+
+  # Hold an editor open to prove both lock exclusion between Mix writers and
+  # stale snapshot detection after an independent Rails writer replaces it.
+  ready = File.join(dir, "ready")
+  release_editor = File.join(dir, "continue")
+  blocked_env = child_env.merge("EDITOR" => editor(dir, "hold", input, ready, release_editor))
+  child = Thread.new do
+    mix_credentials("edit", dir, env: blocked_env, failure: "changed on disk", redact: [marker])
+  end
+  begin
+    Timeout.timeout(30) { sleep 0.05 until File.exist?(ready) }
+    mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "nothing")), failure: "another credentials operation")
+    reference(shared_content, shared_key).write("concurrent: rails\n")
+  ensure
+    File.write(release_editor, "continue")
+    child.join
+  end
+  abort "Concurrent Rails write lost" unless reference(shared_content, shared_key).read == "concurrent: rails\n"
+  abort "Editor temp files leaked" unless Dir.glob(File.join(temp, "ex-credentials-*")).empty?
+  residue = Dir.glob(File.join(dir, "**", "{.ex-credentials-*,*.enc.lock}"), File::FNM_DOTMATCH)
+  abort "Staging files or lock leaked" unless residue.empty?
+end
+
+puts "ActiveSupport #{ActiveSupport::VERSION::STRING}: bidirectional Mix/ActiveSupport workflow and file-safety controls passed"

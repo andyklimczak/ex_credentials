@@ -99,6 +99,12 @@ defmodule ExCredentials.RuntimeTest do
              ExCredentials.load()
   end
 
+  test "a dangling environment-specific symlink is not treated as an absent override", ctx do
+    link = Path.join(ctx.root, "config/credentials/staging.yml.enc")
+    File.ln_s!(Path.join(ctx.root, "absent.enc"), link)
+    assert ExCredentials.load(environment: :staging) == {:error, :missing_file}
+  end
+
   for variable <- @vars do
     test "#{variable} works independently and takes precedence over a key file", ctx do
       File.write!(ctx.key_file, "not a key")
