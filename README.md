@@ -82,14 +82,14 @@ Do not embed secrets in `config/config.exs`, BEAM files, images, command argumen
 ## Supported data and troubleshooting
 
 - Use one UTF-8 YAML mapping with unique string keys, including nested maps and lists. Booleans, null, finite decimal floats and integers are supported. Quote ambiguous literal strings (e.g. `"false"`, `"0012"`, or `"2026-01-30"`). The Rails encrypted format is compatible, but parsing is limited to this YAML subset. Explicit tags other than `!!str`, aliases/anchors/merge keys, timestamp/date objects, non-finite or sexagesimal numbers, duplicate keys and additional documents are rejected by `load`/`validate`. Limits: 4 MiB of unencrypted YAML and 64 levels of collections.
-- **Missing file/key:** Check the working directory, `--environment`, key file mount and the two key variables. An environment file and its key are selected independently on reads.
+- **Missing file/key:** Check the working directory, `--environment`, key file mount and the two key variables. An environment file and its key are selected independently on reads. If an existing environment-specific file uses the shared key, inject that key or pass `--key-path config/master.key` to `edit`.
 - **Conflicting variables:** Unset one variable or supply the same key in both. An invalid environment key does not fall back to the key file.
 - **Authentication failure:** Verify that the selected file belongs to the selected key and has not been corrupted. Do not run `init` to repair an existing file; restore a matching backup.
 - **Editor canceled or failed:** The encrypted original is unchanged. If you were editing an environment-specific file that does not yet exist, initialize it explicitly instead of editing the shared file by mistake.
 
 ## Compatibility and development
 
-The [CI matrix](https://github.com/andyklimczak/ex_credentials/blob/master/.github/workflows/ci.yml) tests Elixir 1.19/1.20 with compatible OTP 27–29 pairs and ActiveSupport 7.0, 7.1, 7.2, 8.0 and 8.1. The full Rails CLI is tested on 8.1; the other series use ActiveSupport's encrypted configuration as the separate Ruby oracle. This is a credentials-format claim, not a claim that older Rails series are still maintained. Versions outside the tested matrix are not verified.
+The [CI matrix](https://github.com/andyklimczak/ex_credentials/blob/master/.github/workflows/ci.yml) verifies Elixir 1.19/1.20 on compatible OTP 27–29 pairs. The [verified baseline](https://github.com/andyklimczak/ex_credentials/actions/runs/50589657480) passed against ActiveSupport 7.0.10, 7.1.6, 7.2.4, 8.0.5.2 and 8.1.4.1, plus the full Rails 8.1.4.1 CLI. This is a credentials-format claim, not a claim that older Rails series are still maintained. Other versions are not verified.
 
 With Elixir, Hex, rebar3, Ruby and Bundler installed, run `bash scripts/verify` for formatting, strict compile, tests, both directions of interoperability, release boot, documentation and a local package inspection. The Ruby reference reports its exact versions. All verification uses disposable generated data; never substitute application credentials. See [Contributing](CONTRIBUTING.md).
 
