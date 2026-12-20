@@ -2,6 +2,7 @@ defmodule ExCredentials.MixProject do
   use Mix.Project
 
   @source_url "https://github.com/andyklimczak/ex_credentials"
+  @guides ~w(README.md guides/usage.md CHANGELOG.md CONTRIBUTING.md SECURITY.md)
 
   def project do
     [
@@ -17,15 +18,14 @@ defmodule ExCredentials.MixProject do
       description:
         "Encrypted YAML credentials for Elixir with bidirectional Rails compatibility.",
       package: [
-        files:
-          ~w(lib c_src Makefile mix.exs README.md LICENSE CHANGELOG.md CONTRIBUTING.md SECURITY.md),
+        files: ~w(lib c_src/yaml_events.c Makefile mix.exs LICENSE) ++ @guides,
         licenses: ["MIT"],
         links: %{"GitHub" => @source_url}
       ],
       docs: [
         main: "readme",
-        extras: ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md"],
-        source_ref: "master"
+        extras: @guides,
+        source_ref: System.get_env("EX_CREDENTIALS_DOCS_REF", "master")
       ],
       source_url: @source_url
     ]

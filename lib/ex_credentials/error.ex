@@ -87,6 +87,9 @@ defmodule ExCredentials.Error do
   def message(%__MODULE__{reason: :editor_failed}),
     do: "editor did not finish successfully; no edit was saved"
 
+  def message(%__MODULE__{reason: :unsafe_temporary_directory}),
+    do: "use a trusted private or sticky temporary directory for credentials editing"
+
   def message(%__MODULE__{reason: :temporary_file_failed}),
     do: "could not create a private editor directory"
 

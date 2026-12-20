@@ -45,6 +45,7 @@ defmodule ExCredentials.RuntimeTest do
   test "fetch, fetch! and get distinguish missing, false, null and loading errors", ctx do
     assert_result(ExCredentials.fetch([:mail, "enabled"]), {:ok, false})
     assert_result(ExCredentials.fetch!(["mail", :address]), nil)
+    assert_result(ExCredentials.get([:mail, "address"], :fallback), nil)
     assert_result(ExCredentials.get([:mail, "enabled"], true), false)
     assert_result(ExCredentials.get([:mail, "absent"], :fallback), :fallback)
     assert_result(ExCredentials.fetch(:absent), :error)
@@ -58,12 +59,21 @@ defmodule ExCredentials.RuntimeTest do
     end
   end
 
+  test "get/1 defaults to nil only for missing paths, not for load failures", ctx do
+    assert_result(ExCredentials.get(:region), "common")
+    assert_result(ExCredentials.get([:mail, "enabled"]), false)
+    assert_result(ExCredentials.get([:mail, :absent]), nil)
+    assert_result(ExCredentials.get([:mail, :address]), nil)
+    assert_result(ExCredentials.fetch([:mail, :address]), {:ok, nil})
+
+    File.rm!(ctx.key_file)
+    error = assert_raise Error, fn -> ExCredentials.get(:absent) end
+    assert error.reason == :missing_key
+  end
+
   test "configuration is explicit, and calls reload while prior maps remain snapshots", ctx do
-    data =
-      case ExCredentials.load() do
-        {:ok, map} -> map
-        _ -> flunk("could not load credentials snapshot")
-      end
+    data = ExCredentials.load!()
+    assert_result(get_in(data, ["mail", "enabled"]), false)
 
     File.write!(ctx.encrypted_path, RailsFormat.encrypt("region: changed\n", ctx.key))
     assert_result(data["region"], "common")
@@ -90,10 +100,13 @@ defmodule ExCredentials.RuntimeTest do
 
     File.write!(env_file, RailsFormat.encrypt("region: staging\n", ctx.key))
     assert_result(ExCredentials.load(given), {:ok, %{"region" => "staging"}})
+    assert_result(ExCredentials.load!(given), %{"region" => "staging"})
 
     wrong = :crypto.strong_rand_bytes(16)
     File.write!(env_key, Base.encode16(wrong))
     assert ExCredentials.load(given) == {:error, :authentication_failed}
+    error = assert_raise Error, fn -> ExCredentials.load!(given) end
+    assert error.reason == :authentication_failed
 
     File.rm!(env_file)
     assert ExCredentials.load(given) == {:error, :authentication_failed}
@@ -178,10 +191,14 @@ defmodule ExCredentials.RuntimeTest do
   test "malformed credentials and absent paths never appear in error text", ctx do
     marker = "synthetic-#{unique()}"
     File.write!(ctx.encrypted_path, RailsFormat.encrypt("#{marker}: [broken", ctx.key))
-    err = assert_raise Error, fn -> ExCredentials.fetch!(marker) end
-    assert err.reason == :invalid_yaml
-    leaked_yaml? = String.contains?(Exception.message(err), marker)
-    refute leaked_yaml?, "error must not expose YAML"
+
+    for read <- [fn -> ExCredentials.fetch!(marker) end, &ExCredentials.load!/0] do
+      err = assert_raise Error, read
+      assert err.reason == :invalid_yaml
+      leaked_yaml? = String.contains?(Exception.message(err), marker)
+      refute leaked_yaml?, "error must not expose YAML"
+    end
+
     File.write!(ctx.encrypted_path, RailsFormat.encrypt("ok: true", ctx.key))
     err = assert_raise Error, fn -> ExCredentials.fetch!(marker) end
     leaked_path? = String.contains?(Exception.message(err), marker)

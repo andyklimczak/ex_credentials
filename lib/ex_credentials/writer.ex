@@ -68,7 +68,7 @@ defmodule ExCredentials.Writer do
     with {:ok, key} <- Source.key(paths.key_path),
          {:ok, {_, encrypted} = snapshot} <- Storage.snapshot(paths.content_path),
          {:ok, original} <- RailsFormat.decrypt(encrypted, key),
-         {:ok, temp_dir} <- editor_directory() do
+         {:ok, temp_dir} <- Storage.editor_root() do
       Storage.with_private_directory(
         temp_dir,
         "ex-credentials-",
@@ -87,13 +87,6 @@ defmodule ExCredentials.Writer do
         end,
         :temporary_file_failed
       )
-    end
-  end
-
-  defp editor_directory do
-    case System.tmp_dir() do
-      nil -> {:error, :temporary_file_failed}
-      dir -> {:ok, dir}
     end
   end
 

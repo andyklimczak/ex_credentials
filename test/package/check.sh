@@ -13,7 +13,7 @@ fi
 tar -xOf "$work/package.tar" contents.tar.gz > "$work/contents.tar.gz"
 tar -tzf "$work/contents.tar.gz" | LC_ALL=C sort > "$work/actual"
 {
-  printf '%s\n' CHANGELOG.md CONTRIBUTING.md LICENSE Makefile README.md SECURITY.md mix.exs c_src/yaml_events.c
+  printf '%s\n' CHANGELOG.md CONTRIBUTING.md LICENSE Makefile README.md SECURITY.md mix.exs c_src/yaml_events.c guides/usage.md
   # Only tracked Elixir source belongs under lib/.
   git ls-files -z -- lib | while IFS= read -r -d '' path; do
     case "$path" in
@@ -31,4 +31,26 @@ if ! grep -q '<<"elixir_make">>' "$work/metadata" || grep -q '<<"ex_doc">>\|<<"y
   printf '%s\n' 'unexpected Hex package dependencies' >&2
   exit 1
 fi
-printf '%s\n' 'Local Hex tarball inspected successfully (no publication).'
+for field in '{<<"name">>,<<"ex_credentials">>}.' '{<<"version">>,<<"0.1.0">>}.' \
+             '{<<"licenses">>,[<<"MIT">>]}.' '{<<"build_tools">>,[<<"mix">>,<<"make">>]}.'; do
+  if ! grep -Fqx "$field" "$work/metadata"; then
+    printf '%s\n' 'unexpected Hex package metadata' >&2
+    exit 1
+  fi
+done
+
+mkdir "$work/package"
+tar -xzf "$work/contents.tar.gz" -C "$work/package"
+if ! (
+  cd "$work"
+  MIX_INSTALL_DIR="$work/install" MIX_ENV=prod elixir -e '
+    Mix.install([{:ex_credentials, path: Path.expand("package")}])
+    unless ExCredentials.YAML.parse("ready: true\n") == {:ok, %{"ready" => true}} do
+      raise "unpacked package did not load its YAML parser"
+    end
+  '
+) > "$work/consumer.log" 2>&1; then
+  printf '%s\n' 'unpacked Hex package smoke check failed' >&2
+  exit 1
+fi
+printf '%s\n' 'Local Hex tarball inspected and smoke-tested successfully (no publication).'

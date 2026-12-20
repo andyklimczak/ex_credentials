@@ -73,6 +73,27 @@ Dir.mktmpdir("ex-credentials-cli-") do |dir|
   mix_credentials("edit", dir, env: child_env.merge("EDITOR" => editor(dir, "nothing")))
   abort "No-op edited ciphertext" unless File.binread(shared_content) == rails_ciphertext
 
+  # Reject unsafe temporary directory permissions before creating an editor file.
+  shared_temp = File.join(dir, "shared-temp")
+  nested_temp = File.join(shared_temp, "nested")
+  FileUtils.mkdir_p(nested_temp, mode: 0o700)
+  File.chmod(0o777, shared_temp)
+  launched = File.join(dir, "editor-launched")
+  marking_editor = File.join(dir, "marking-editor")
+  File.write(marking_editor, %Q(#!/bin/sh\nprintf ran > "$EDITOR_MARKER"\n), perm: 0o700)
+  [shared_temp, nested_temp].each do |unsafe_temp|
+    mix_credentials("edit", dir, env: child_env.merge("TMPDIR" => unsafe_temp, "EDITOR" => marking_editor, "EDITOR_MARKER" => launched),
+      failure: "use a trusted private or sticky temporary directory")
+    abort "Unsafe temporary root reached the editor" if File.exist?(launched)
+    abort "Unsafe temporary root changed ciphertext" unless File.binread(shared_content) == rails_ciphertext
+  end
+  abort "Unsafe root left editor files" unless Dir.glob(File.join(shared_temp, "**/ex-credentials-*")).empty?
+
+  # A trusted sticky shared root (as used for /tmp) still permits editing.
+  File.chmod(0o1777, shared_temp)
+  mix_credentials("edit", dir, env: child_env.merge("TMPDIR" => shared_temp, "EDITOR" => editor(dir, "nothing")))
+  abort "Sticky temporary root changed ciphertext or left editor files" unless File.binread(shared_content) == rails_ciphertext && Dir.glob(File.join(shared_temp, "**/ex-credentials-*")).empty?
+
   # Include an LF-free final line and Unicode to check literal byte preservation.
   changed = (RailsFixture::YAML_TEXT + "# keep this last comment ☃\nproof: #{marker}\u2028extra: kept").b
   File.binwrite(input, changed)

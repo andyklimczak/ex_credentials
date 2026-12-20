@@ -15,5 +15,10 @@ These are the saved reports from fresh read-only reviewers. They concern synthet
 | [09 — Native follow-up](09-native-follow-up.md) | Verified closure of the spaced-path finding, matching build prerequisites, and bounded, redacted native event parsing. |
 | [10 — Unicode scalars](10-unicode-scalars.md) | Confirmed whole-keyword Unicode case folding in both directions, with quoted and nonmatching controls. Addressed the short folded-keyword finding by rejecting ambiguous multiline forms. Paired Ruby/Elixir and Mix preservation checks pass with Psych 5.1.2 and 5.3.1. |
 | [11 — Folded plain scalars](11-folded-plain-scalars.md) | Verified that valid folded text is preserved, only Psych boolean/null spellings are refused, and rejected Mix edits leave Rails-readable ciphertext unchanged. Paired regressions passed with Psych 5.1.2 and 5.3.1. |
+| [12 — Final safety](12-final-safety.md) | Refused writable non-sticky temporary roots and ancestors before writing plaintext; create private staging directories atomically. See the follow-up below. |
+| [13 — Final API](13-final-api.md) | Confirmed lookup and snapshot semantics. Clarified snapshot shape handling and configured environments in Mix, and chose `VISUAL` for the quick start. |
+| [14 — Final interoperability and packaging](14-final-interop.md) | Added metadata assertions, a build from the unpacked tarball, and fresh pinned Elixir and Phoenix release checks. Published source links can be pinned with `EX_CREDENTIALS_DOCS_REF`. |
+| [15 — Final maintainability](15-final-maintenance.md) | Consolidated the build's guide list, kept the independent package manifest, and added successful `get/1` coverage at release startup. |
+| [16 — Temporary-root follow-up](16-temp-root-follow-up.md) | Confirmed the editor and staging fix, including atomic creation, redacted errors and isolated subprocess environments. |
 
 The code and reproducible proof are in [IMPLEMENTATION.md](../../IMPLEMENTATION.md). No report represents publication approval.

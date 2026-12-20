@@ -38,7 +38,15 @@ config :ex_credentials, :credentials, environment: :production
 ELIXIR
 cat > "$work/project/config/runtime.exs" <<'ELIXIR'
 import Config
-config :release_smoke, :boot_value, ExCredentials.fetch!([:nested, :token])
+snapshot = ExCredentials.load!()
+value = ExCredentials.fetch!([:nested, :token])
+
+unless get_in(snapshot, ["nested", "token"]) == value and
+         ExCredentials.get([:nested, :token]) == value and is_nil(ExCredentials.get(:missing)) do
+  raise "runtime lookup mismatch"
+end
+
+config :release_smoke, :boot_value, value
 ELIXIR
 cat > "$work/project/lib/release_smoke.ex" <<'ELIXIR'
 defmodule ReleaseSmoke do

@@ -1,6 +1,8 @@
 defmodule ExCredentials.Storage do
   @moduledoc false
 
+  import Bitwise, only: [band: 2]
+
   alias ExCredentials.Source
 
   def with_lock(path, fun) do
@@ -109,30 +111,61 @@ defmodule ExCredentials.Storage do
     )
   end
 
+  def editor_root do
+    with dir when is_binary(dir) <- System.tmp_dir(),
+         {:ok, uid_text} <- utility("id", ["-u"]),
+         {uid, ""} <- Integer.parse(uid_text),
+         {:ok, physical} <- utility("realpath", [Path.absname(dir)]),
+         true <- trusted_directory_chain?(Path.split(physical), nil, uid) do
+      {:ok, physical}
+    else
+      _ -> {:error, :unsafe_temporary_directory}
+    end
+  end
+
+  defp trusted_directory_chain?([], _parent, _uid), do: true
+
+  defp trusted_directory_chain?([name | rest], parent, uid) do
+    path = if parent, do: Path.join(parent, name), else: name
+
+    # Like /tmp, a sticky directory may be shared if its owner is trusted.
+    # Check each ancestor before using its children, without following links.
+    case File.lstat(path) do
+      {:ok, %{type: :directory, uid: owner, mode: mode}} when owner in [0, uid] ->
+        (band(mode, 0o022) == 0 or band(mode, 0o1000) != 0) and
+          trusted_directory_chain?(rest, path, uid)
+
+      _ ->
+        false
+    end
+  end
+
   def with_private_directory(parent, prefix, fun, reason) do
-    name = prefix <> Base.url_encode64(:crypto.strong_rand_bytes(18), padding: false)
-    dir = Path.join(parent, name)
-
-    case File.mkdir(dir) do
-      :ok ->
-        with_cleanup(
-          fn ->
-            case File.chmod(dir, 0o700) do
-              :ok -> fun.(dir)
-              {:error, _} -> {:error, reason}
-            end
-          end,
-          fn ->
-            case File.rm_rf(dir) do
-              {:ok, _} -> :ok
-              {:error, _, _} -> throw({__MODULE__, :cleanup_failed})
-            end
+    # mktemp creates the directory privately in one operation (at most 0700).
+    case utility("mktemp", ["-d", Path.join(parent, prefix <> "XXXXXXXXXXXX")]) do
+      {:ok, dir} ->
+        with_cleanup(fn -> fun.(dir) end, fn ->
+          case File.rm_rf(dir) do
+            {:ok, _} -> :ok
+            {:error, _, _} -> throw({__MODULE__, :cleanup_failed})
           end
-        )
+        end)
 
-      {:error, _} ->
+      :error ->
         {:error, reason}
     end
+  end
+
+  defp utility(command, args) do
+    case System.cmd(command, args,
+           stderr_to_stdout: true,
+           env: [{"EX_CREDENTIALS_MASTER_KEY", nil}, {"RAILS_MASTER_KEY", nil}]
+         ) do
+      {output, 0} -> {:ok, String.replace_suffix(output, "\n", "")}
+      {_output, _status} -> :error
+    end
+  rescue
+    ErlangError -> :error
   end
 
   defp with_cleanup(fun, cleanup) do

@@ -3,13 +3,16 @@ defmodule ExCredentials do
   Encrypted YAML credentials for Elixir, using the Rails credentials format.
 
   Configure paths in `config/config.exs` for lookups made from `runtime.exs`,
-  or pass options directly to `load/1` and `read/1`. The key comes from
+  or pass options directly to `load/1`, `load!/1` or `read/1`. The key comes from
   `EX_CREDENTIALS_MASTER_KEY`, `RAILS_MASTER_KEY`,
   or the selected key file. If both environment variables are nonblank they
   must match exactly. A present but invalid key is never replaced by a fallback.
 
-  Each call reads and authenticates the file anew. Call `load/1` once and keep
-  the returned map if you need a snapshot. Values assigned to application
+  Use `fetch!/1` for a required path, `get/1` or `get/2` for an optional
+  value, and `fetch/1` to handle missing paths and load errors explicitly.
+
+  Each lookup reads and authenticates the file anew. Call `load/1` or `load!/1`
+  once for a snapshot with string keys. Values assigned to application
   configuration in `runtime.exs` are not updated when credentials change.
   """
 
@@ -40,6 +43,21 @@ defmodule ExCredentials do
   end
 
   @doc """
+  Like `load/1`, but returns the map directly or raises a redacted `ExCredentials.Error`.
+
+  Use string keys when reading a snapshot. When the nesting is not guaranteed,
+  use a handled map pattern or a `fetch/1` lookup; `get_in/2` assumes traversable
+  values and can raise with details about an unexpected intermediate value.
+  """
+  @spec load!([option()]) :: map()
+  def load!(opts \\ []) do
+    case load(opts) do
+      {:ok, data} -> data
+      {:error, reason} -> raise Error, reason: reason
+    end
+  end
+
+  @doc """
   Returns the authenticated, unparsed YAML bytes. Treat the result as secret.
 
   Accepts the same options as `load/1`. Use `load/1` to validate YAML syntax
@@ -60,7 +78,10 @@ defmodule ExCredentials do
     with :ok <- Lookup.validate(path), {:ok, data} <- load(), do: Lookup.fetch(data, path)
   end
 
-  @doc "Returns the value, or raises a redacted `ExCredentials.Error`."
+  @doc """
+  Returns the value, including `nil` for an explicit YAML null.
+  Raises a redacted `ExCredentials.Error` for a missing path or failed lookup.
+  """
   @spec fetch!(path()) :: term()
   def fetch!(path) do
     case fetch(path) do
@@ -70,9 +91,14 @@ defmodule ExCredentials do
     end
   end
 
-  @doc "Returns the default only for a missing path. Loading failures raise `ExCredentials.Error`."
+  @doc """
+  Returns the value or, for a missing path, `default` (which defaults to `nil`).
+
+  Explicit `nil` and `false` values are preserved. Invalid paths and loading
+  failures raise `ExCredentials.Error`. Use `fetch/1` to handle errors explicitly.
+  """
   @spec get(path(), term()) :: term()
-  def get(path, default) do
+  def get(path, default \\ nil) do
     case fetch(path) do
       {:ok, value} -> value
       :error -> default
