@@ -1,0 +1,35 @@
+# Mix, Hex and editors
+/_build/
+/deps/
+/cover/
+/doc/
+/.elixir_ls/
+/.lexical/
+/.expert/
+/erl_crash.dump
+/*.ez
+/*.tar
+*.beam
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Local tooling, generated interop environments and temporary outputs
+/.pi/
+/.bundle/
+/vendor/
+/tmp/
+/test/interop/.bundle/
+/test/interop/Gemfile.lock
+
+# This library must not contain application credentials, even encrypted ones.
+.env
+.env.*
+*.key
+*.pem
+*.enc
+*.enc.tmp
+credentials.yml*
+credentials.yaml*
+**/config/credentials/

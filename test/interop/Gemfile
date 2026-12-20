@@ -1,0 +1,4 @@
+source "https://rubygems.org"
+
+# Test oracle only. The library must never depend on Ruby at runtime.
+gem "activesupport", ENV.fetch("ACTIVE_SUPPORT_VERSION", "~> 8.1.4")
